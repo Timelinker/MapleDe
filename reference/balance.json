@@ -1,0 +1,364 @@
+{
+  "version": "0.12",
+  "stages": [
+    {
+      "count": 12,
+      "hp": 155,
+      "hit": 7,
+      "touch": 4,
+      "def": 0,
+      "xp": 1,
+      "gold": 1,
+      "gear": 0.135,
+      "scroll": 0.06,
+      "firstXp": 72,
+      "firstGold": 84,
+      "id": 1,
+      "name": "村外草坡",
+      "level": [
+        1,
+        2
+      ]
+    },
+    {
+      "count": 16,
+      "hp": 270,
+      "hit": 10,
+      "touch": 3,
+      "def": 3,
+      "xp": 2,
+      "gold": 2,
+      "gear": 0.135,
+      "scroll": 0.07,
+      "firstXp": 96,
+      "firstGold": 112,
+      "id": 2,
+      "name": "静谧森林",
+      "level": [
+        3,
+        4
+      ]
+    },
+    {
+      "count": 18,
+      "hp": 460,
+      "hit": 14,
+      "touch": 3,
+      "def": 5,
+      "xp": 3,
+      "gold": 3,
+      "gear": 0.14,
+      "scroll": 0.08,
+      "firstXp": 108,
+      "firstGold": 144,
+      "id": 3,
+      "name": "风鸣山地",
+      "level": [
+        5,
+        6
+      ]
+    },
+    {
+      "count": 22,
+      "hp": 685,
+      "hit": 16,
+      "touch": 4,
+      "def": 7,
+      "xp": 4,
+      "gold": 5,
+      "gear": 0.13,
+      "scroll": 0.09,
+      "firstXp": 132,
+      "firstGold": 198,
+      "id": 4,
+      "name": "古树遗迹",
+      "level": [
+        7,
+        8
+      ]
+    },
+    {
+      "count": 1,
+      "hp": 10100,
+      "hit": 34,
+      "touch": 5,
+      "def": 10,
+      "xp": 29,
+      "gold": 28,
+      "gear": 1,
+      "scroll": 0.58,
+      "firstXp": 56,
+      "firstGold": 57,
+      "id": 5,
+      "name": "月影祭坛",
+      "level": [
+        9,
+        10
+      ]
+    },
+    {
+      "count": 24,
+      "hp": 1320,
+      "hit": 22,
+      "touch": 4,
+      "def": 11,
+      "xp": 7,
+      "gold": 8,
+      "gear": 0.13,
+      "scroll": 0.1,
+      "firstXp": 120,
+      "firstGold": 216,
+      "id": 6,
+      "name": "霜晶峡谷",
+      "level": [
+        11,
+        12
+      ]
+    },
+    {
+      "count": 28,
+      "hp": 1860,
+      "hit": 27,
+      "touch": 5,
+      "def": 12,
+      "xp": 10,
+      "gold": 13,
+      "gear": 0.13,
+      "scroll": 0.105,
+      "firstXp": 112,
+      "firstGold": 168,
+      "id": 7,
+      "name": "熔火山口",
+      "level": [
+        13,
+        14
+      ]
+    },
+    {
+      "count": 32,
+      "hp": 2530,
+      "hit": 29,
+      "touch": 5,
+      "def": 14,
+      "xp": 14,
+      "gold": 18,
+      "gear": 0.13,
+      "scroll": 0.115,
+      "firstXp": 64,
+      "firstGold": 160,
+      "id": 8,
+      "name": "雷鸣浮城",
+      "level": [
+        15,
+        16
+      ]
+    },
+    {
+      "count": 36,
+      "hp": 3850,
+      "hit": 34,
+      "touch": 6,
+      "def": 16,
+      "xp": 18,
+      "gold": 23,
+      "gear": 0.14,
+      "scroll": 0.12,
+      "firstXp": 0,
+      "firstGold": 144,
+      "id": 9,
+      "name": "暮光圣堂",
+      "level": [
+        17,
+        18
+      ]
+    },
+    {
+      "count": 1,
+      "hp": 56000,
+      "hit": 63,
+      "touch": 9,
+      "def": 20,
+      "xp": 245,
+      "gold": 315,
+      "gear": 1,
+      "scroll": 0.85,
+      "firstXp": 0,
+      "firstGold": 0,
+      "id": 10,
+      "name": "永夜王座",
+      "level": [
+        19,
+        20
+      ]
+    }
+  ],
+  "offline": {
+    "limit": 28800,
+    "rate": 0.65,
+    "sample": 180
+  },
+  "scrollBonus": {
+    "10": 20,
+    "60": 4,
+    "100": 2
+  },
+  "pity": 12,
+  "shopPrice": 65,
+  "rebirth": [
+    {
+      "prior": 0,
+      "fee": 0,
+      "xpMultiplier": 1
+    },
+    {
+      "prior": 1,
+      "fee": 4000,
+      "xpMultiplier": 1.45
+    },
+    {
+      "prior": 2,
+      "fee": 20400,
+      "xpMultiplier": 2.2294362310789557
+    },
+    {
+      "prior": 3,
+      "fee": 52900,
+      "xpMultiplier": 3.2132900576244787
+    },
+    {
+      "prior": 4,
+      "fee": 104000,
+      "xpMultiplier": 4.358918769532506
+    },
+    {
+      "prior": 5,
+      "fee": 175600,
+      "xpMultiplier": 5.642148402281788
+    },
+    {
+      "prior": 6,
+      "fee": 269600,
+      "xpMultiplier": 7.046886637178586
+    },
+    {
+      "prior": 7,
+      "fee": 387300,
+      "xpMultiplier": 8.561442810351862
+    },
+    {
+      "prior": 8,
+      "fee": 530100,
+      "xpMultiplier": 10.176836516698687
+    },
+    {
+      "prior": 9,
+      "fee": 699100,
+      "xpMultiplier": 11.88589528706526
+    },
+    {
+      "prior": 10,
+      "fee": 895500,
+      "xpMultiplier": 13.68272319069004
+    },
+    {
+      "prior": 11,
+      "fee": 1120300,
+      "xpMultiplier": 15.562364831705409
+    },
+    {
+      "prior": 12,
+      "fee": 1374500,
+      "xpMultiplier": 17.52058114883232
+    },
+    {
+      "prior": 13,
+      "fee": 1658900,
+      "xpMultiplier": 19.553693358170932
+    },
+    {
+      "prior": 14,
+      "fee": 1974500,
+      "xpMultiplier": 21.65847055617347
+    },
+    {
+      "prior": 15,
+      "fee": 2322100,
+      "xpMultiplier": 23.832046455083642
+    },
+    {
+      "prior": 16,
+      "fee": 2702400,
+      "xpMultiplier": 26.07185622292837
+    },
+    {
+      "prior": 17,
+      "fee": 3116100,
+      "xpMultiplier": 28.375587597734956
+    },
+    {
+      "prior": 18,
+      "fee": 3564100,
+      "xpMultiplier": 30.741142385888185
+    },
+    {
+      "prior": 19,
+      "fee": 4047000,
+      "xpMultiplier": 33.16660567540285
+    },
+    {
+      "prior": 20,
+      "fee": 4565400,
+      "xpMultiplier": 35.6502208875103
+    },
+    {
+      "prior": 21,
+      "fee": 5120100,
+      "xpMultiplier": 38.190369318773044
+    },
+    {
+      "prior": 22,
+      "fee": 5711500,
+      "xpMultiplier": 40.78555318730807
+    },
+    {
+      "prior": 23,
+      "fee": 6340500,
+      "xpMultiplier": 43.43438144894226
+    },
+    {
+      "prior": 24,
+      "fee": 7007400,
+      "xpMultiplier": 46.13555782856545
+    },
+    {
+      "prior": 25,
+      "fee": 7712900,
+      "xpMultiplier": 48.88787064179413
+    },
+    {
+      "prior": 26,
+      "fee": 8457600,
+      "xpMultiplier": 51.69018407747628
+    },
+    {
+      "prior": 27,
+      "fee": 9242000,
+      "xpMultiplier": 54.54143068267268
+    },
+    {
+      "prior": 28,
+      "fee": 10066600,
+      "xpMultiplier": 57.44060484541665
+    },
+    {
+      "prior": 29,
+      "fee": 10931900,
+      "xpMultiplier": 60.38675711153694
+    },
+    {
+      "prior": 30,
+      "fee": 11838500,
+      "xpMultiplier": 63.378989203461494
+    }
+  ]
+}

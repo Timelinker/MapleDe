@@ -1,0 +1,69 @@
+{
+  "weapons": {
+    "staff": {
+      "name": "法杖",
+      "style": "mage",
+      "stat": "int",
+      "speed": 0.95,
+      "mult": 1,
+      "mode": "magic"
+    },
+    "sword": {
+      "name": "单手剑",
+      "style": "warrior",
+      "stat": "str",
+      "speed": 0.72,
+      "mult": 0.85,
+      "mode": "melee"
+    },
+    "greatsword": {
+      "name": "双手大剑",
+      "style": "warrior",
+      "stat": "str",
+      "speed": 1.25,
+      "mult": 1.45,
+      "mode": "melee"
+    },
+    "bow": {
+      "name": "长弓",
+      "style": "archer",
+      "stat": "dex",
+      "speed": 0.83,
+      "mult": 0.92,
+      "mode": "ranged"
+    },
+    "dual": {
+      "name": "双刀",
+      "style": "warrior",
+      "stat": "str",
+      "speed": 0.72,
+      "mult": 0.85,
+      "mode": "melee"
+    },
+    "spear": {
+      "name": "长枪",
+      "style": "warrior",
+      "stat": "str",
+      "speed": 1.25,
+      "mult": 1.45,
+      "mode": "melee"
+    },
+    "book": {
+      "name": "魔法书",
+      "style": "mage",
+      "stat": "int",
+      "speed": 0.95,
+      "mult": 1,
+      "mode": "magic"
+    }
+  },
+  "slots": [
+    "helmet",
+    "armor",
+    "pants",
+    "shoes",
+    "gloves",
+    "weapon",
+    "cloak"
+  ]
+}

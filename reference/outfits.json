@@ -1,0 +1,311 @@
+{
+  "parts": [
+    "hair",
+    "face",
+    "helmet",
+    "armor",
+    "pants",
+    "shoes",
+    "gloves",
+    "cloak",
+    "weapon",
+    "socks",
+    "ornament",
+    "pack",
+    "wing",
+    "effect",
+    "dress",
+    "faceAcc"
+  ],
+  "groups": [
+    {
+      "i": 0,
+      "title": "星海学徒",
+      "group": 0,
+      "skin": "staff",
+      "look": {
+        "hair": "紫色短发",
+        "face": "星瞳",
+        "helmet": "星星法师帽",
+        "armor": "蓝晶法袍",
+        "pants": "云纹裙摆",
+        "shoes": "星夜短靴",
+        "gloves": "蓝晶手套",
+        "cloak": "星海披风",
+        "weapon": "极星魔杖"
+      }
+    },
+    {
+      "i": 1,
+      "title": "草莓月兔",
+      "group": 1,
+      "skin": "staff",
+      "look": {
+        "hair": "草莓粉色卷发",
+        "face": "赤莓瞳",
+        "helmet": "棉糖兔耳",
+        "armor": "草莓蕾丝上衣",
+        "pants": "红莓裙摆",
+        "shoes": "莓果皮鞋",
+        "gloves": "兔绒手套",
+        "weapon": "草莓糖果法杖",
+        "socks": "草莓白色长袜",
+        "ornament": "草莓蝴蝶结",
+        "pack": "草莓兔子背包",
+        "effect": "草莓星光"
+      }
+    },
+    {
+      "i": 2,
+      "title": "青羽游侠",
+      "group": 2,
+      "skin": "bow",
+      "look": {
+        "hair": "松栗马尾",
+        "face": "翡翠瞳",
+        "helmet": "青羽猎帽",
+        "armor": "森林短衫",
+        "pants": "猎手短裤",
+        "shoes": "苔原长靴",
+        "gloves": "松木护腕",
+        "cloak": "风语长巾",
+        "weapon": "新月藤弓"
+      }
+    },
+    {
+      "i": 3,
+      "title": "圣光骑士",
+      "group": 3,
+      "skin": "sword",
+      "look": {
+        "hair": "晨曦金发",
+        "face": "琥珀瞳",
+        "helmet": "月桂翼冠",
+        "armor": "黎明胸甲",
+        "pants": "白银甲裙",
+        "shoes": "圣殿战靴",
+        "gloves": "圣银护手",
+        "weapon": "日耀圣剑",
+        "wing": "天使之翼",
+        "effect": "晨光羽尘"
+      }
+    },
+    {
+      "i": 4,
+      "title": "深渊领主",
+      "group": 4,
+      "skin": "scythe",
+      "look": {
+        "hair": "月白长发",
+        "face": "夜紫瞳",
+        "helmet": "深渊双角",
+        "armor": "暮色礼服",
+        "pants": "星蚀战裙",
+        "shoes": "暗夜长靴",
+        "gloves": "魔纹手甲",
+        "cloak": "暗影披风",
+        "weapon": "蚀月镰刀",
+        "wing": "夜幕龙翼",
+        "effect": "余烬暗火"
+      }
+    },
+    {
+      "i": 5,
+      "title": "星光散件",
+      "group": 5,
+      "skin": "staff",
+      "look": {
+        "hair": "星尘发型",
+        "face": "琉璃星瞳",
+        "helmet": "星星发夹",
+        "cloak": "月兔披风"
+      }
+    },
+    {
+      "i": 6,
+      "title": "冰雪精灵",
+      "group": 3,
+      "skin": "spear",
+      "look": {
+        "hair": "冰蓝渐变长发",
+        "face": "冰川蓝瞳",
+        "helmet": "霜花精灵耳",
+        "armor": "冰丝斗篷衫",
+        "pants": "水晶花瓣裙",
+        "shoes": "雪影长靴",
+        "gloves": "冰晶手套",
+        "weapon": "极地晶枪",
+        "socks": "初雪长袜",
+        "wing": "雪晶双翼",
+        "effect": "初雪"
+      }
+    },
+    {
+      "i": 7,
+      "title": "暗夜魔女",
+      "group": 4,
+      "skin": "book",
+      "look": {
+        "hair": "深紫魔法长发",
+        "face": "幽影紫瞳",
+        "helmet": "月牙巫师帽",
+        "shoes": "黑曜长靴",
+        "gloves": "魔女袖套",
+        "cloak": "星蝠斗篷",
+        "weapon": "新月魔法书",
+        "socks": "夜雾长袜",
+        "ornament": "暮夜丝结",
+        "effect": "暗影萤火",
+        "dress": "蝙蝠礼裙"
+      }
+    },
+    {
+      "i": 8,
+      "title": "森林旅人",
+      "group": 0,
+      "skin": "dual",
+      "look": {
+        "hair": "黑色双马尾",
+        "face": "林野绿瞳",
+        "helmet": "苔叶贝雷帽",
+        "armor": "旅人皮背心",
+        "pants": "松果短裤",
+        "shoes": "橡果短靴",
+        "gloves": "树皮护腕",
+        "cloak": "蘑菇披肩",
+        "weapon": "林叶双匕",
+        "pack": "皮革行囊"
+      }
+    },
+    {
+      "i": 9,
+      "title": "樱花巫女",
+      "group": 1,
+      "skin": "staff",
+      "look": {
+        "hair": "樱粉侧马尾",
+        "face": "绯樱瞳",
+        "helmet": "铃樱发簪",
+        "armor": "神社羽织",
+        "pants": "绯色袴裙",
+        "shoes": "绯带木屐",
+        "gloves": "白绫护手",
+        "weapon": "神乐铃杖",
+        "socks": "巫女足袋",
+        "ornament": "樱色绳结",
+        "effect": "落樱"
+      }
+    },
+    {
+      "i": 10,
+      "title": "蒸汽机械师",
+      "group": 2,
+      "skin": "greatsword",
+      "look": {
+        "hair": "黑色高马尾",
+        "face": "黄铜瞳",
+        "helmet": "工坊护目帽",
+        "armor": "机芯夹克",
+        "pants": "工匠短裤",
+        "shoes": "防烫皮靴",
+        "gloves": "齿轮手甲",
+        "weapon": "蒸汽阔剑",
+        "pack": "发条机械包",
+        "effect": "铜火花",
+        "faceAcc": "单片焊镜"
+      }
+    },
+    {
+      "i": 11,
+      "title": "猫咪甜品师",
+      "group": 0,
+      "skin": "staff",
+      "look": {
+        "hair": "奶茶双麻花辫",
+        "face": "蜂蜜瞳",
+        "helmet": "奶油猫耳帽",
+        "shoes": "焦糖圆头鞋",
+        "gloves": "奶油手套",
+        "weapon": "蛋糕手杖",
+        "socks": "牛乳袜",
+        "ornament": "香草丝结",
+        "effect": "蜂糖星",
+        "dress": "奶油蛋糕裙"
+      }
+    },
+    {
+      "i": 12,
+      "title": "星辰占卜师",
+      "group": 2,
+      "skin": "staff",
+      "look": {
+        "hair": "银灰凌乱短发",
+        "face": "星尘蓝瞳",
+        "helmet": "星盘斜帽",
+        "armor": "星图上衣",
+        "pants": "晚星裙摆",
+        "shoes": "观星皮靴",
+        "gloves": "指星手环",
+        "cloak": "夜航斗篷",
+        "weapon": "星轨法杖",
+        "ornament": "北辰结",
+        "effect": "星河微光",
+        "faceAcc": "星芒面贴"
+      }
+    },
+    {
+      "i": 13,
+      "title": "月兔旧梦",
+      "group": 1,
+      "skin": "carrot",
+      "look": {
+        "hair": "蜜桃双辫",
+        "armor": "草莓围裙",
+        "cloak": "糖果蝴蝶结",
+        "weapon": "胡萝卜锤"
+      }
+    },
+    {
+      "i": 14,
+      "title": "风之使徒",
+      "group": 3,
+      "skin": "bow",
+      "look": {
+        "hair": "蓝白精灵短发",
+        "cloak": "雪松披肩",
+        "weapon": "风雪猎弓",
+        "effect": "寒风"
+      }
+    },
+    {
+      "i": 15,
+      "title": "初行旅装",
+      "group": 0,
+      "skin": "sword",
+      "look": {
+        "hair": "棕色自然短发",
+        "cloak": "旅行短披风",
+        "weapon": "新叶短剑"
+      }
+    }
+  ],
+  "hidden": {
+    "wing": "隐藏翅膀",
+    "helmet": "隐藏头饰",
+    "cloak": "隐藏披风",
+    "weapon": "隐藏武器"
+  },
+  "pity": 40,
+  "poolByStage": [
+    0,
+    0,
+    1,
+    1,
+    3,
+    3,
+    2,
+    2,
+    4,
+    4
+  ]
+}

@@ -1,0 +1,351 @@
+{
+  "waves": [
+    {
+      "id": 1,
+      "name": "村外草坡",
+      "boss": false,
+      "groups": [
+        [
+          "slime"
+        ],
+        [
+          "slime",
+          "slime"
+        ]
+      ]
+    },
+    {
+      "id": 2,
+      "name": "静谧森林",
+      "boss": false,
+      "groups": [
+        [
+          "goblin"
+        ],
+        [
+          "goblin",
+          "slime"
+        ]
+      ]
+    },
+    {
+      "id": 3,
+      "name": "风鸣山地",
+      "boss": false,
+      "groups": [
+        [
+          "archer"
+        ],
+        [
+          "archer",
+          "goblin"
+        ],
+        [
+          "archer",
+          "archer"
+        ]
+      ]
+    },
+    {
+      "id": 4,
+      "name": "古树遗迹",
+      "boss": false,
+      "groups": [
+        [
+          "shaman"
+        ],
+        [
+          "priest",
+          "goblin",
+          "goblin"
+        ],
+        [
+          "priest",
+          "archer"
+        ],
+        [
+          "shaman",
+          "priest"
+        ]
+      ]
+    },
+    {
+      "id": 5,
+      "name": "月影祭坛",
+      "boss": true,
+      "groups": [
+        [
+          "boss"
+        ]
+      ]
+    },
+    {
+      "id": 6,
+      "name": "霜晶峡谷",
+      "boss": false,
+      "groups": [
+        [
+          "frost"
+        ],
+        [
+          "frost",
+          "frost"
+        ],
+        [
+          "frost",
+          "archer"
+        ]
+      ]
+    },
+    {
+      "id": 7,
+      "name": "熔火山口",
+      "boss": false,
+      "groups": [
+        [
+          "ember"
+        ],
+        [
+          "ember",
+          "goblin"
+        ],
+        [
+          "ember",
+          "ember"
+        ]
+      ]
+    },
+    {
+      "id": 8,
+      "name": "雷鸣浮城",
+      "boss": false,
+      "groups": [
+        [
+          "spark"
+        ],
+        [
+          "spark",
+          "spark"
+        ],
+        [
+          "spark",
+          "ember"
+        ]
+      ]
+    },
+    {
+      "id": 9,
+      "name": "暮光圣堂",
+      "boss": false,
+      "groups": [
+        [
+          "veil"
+        ],
+        [
+          "shade",
+          "veil"
+        ],
+        [
+          "shade",
+          "spark"
+        ],
+        [
+          "veil",
+          "shade",
+          "shade"
+        ]
+      ]
+    },
+    {
+      "id": 10,
+      "name": "永夜王座",
+      "boss": true,
+      "groups": [
+        [
+          "eclipse"
+        ]
+      ]
+    }
+  ],
+  "affinities": {
+    "slime": [
+      "fire",
+      "ice"
+    ],
+    "goblin": [
+      "ice",
+      "fire"
+    ],
+    "archer": [
+      "lightning",
+      "holy"
+    ],
+    "shaman": [
+      "fire",
+      "lightning"
+    ],
+    "priest": [
+      "holy",
+      "dark"
+    ],
+    "minion": [
+      "holy",
+      "dark"
+    ],
+    "boss": [
+      "lightning",
+      "ice"
+    ],
+    "frost": [
+      "fire",
+      "ice"
+    ],
+    "ember": [
+      "ice",
+      "fire"
+    ],
+    "spark": [
+      "dark",
+      "lightning"
+    ],
+    "veil": [
+      "lightning",
+      "holy"
+    ],
+    "shade": [
+      "holy",
+      "dark"
+    ],
+    "eclipse": [
+      "holy",
+      "dark"
+    ]
+  },
+  "monsters": {
+    "slime": {
+      "id": "slime",
+      "name": "野生史莱姆",
+      "type": "contact",
+      "touchInterval": 1.2,
+      "attackInterval": 99
+    },
+    "goblin": {
+      "id": "goblin",
+      "name": "蘑菇哥布林",
+      "type": "melee",
+      "touchInterval": 1.1,
+      "attackInterval": 1.55,
+      "attackFirst": 0.8,
+      "windupDuration": 0.42
+    },
+    "archer": {
+      "id": "archer",
+      "name": "哨塔弓手",
+      "type": "ranged",
+      "touchInterval": 1.2,
+      "attackInterval": 1.75,
+      "attackFirst": 1,
+      "windupDuration": 0.55
+    },
+    "shaman": {
+      "id": "shaman",
+      "name": "荆棘召唤师",
+      "type": "summon",
+      "touchInterval": 1.15,
+      "attackInterval": 99,
+      "summonInterval": 3.4,
+      "maxMinions": 2
+    },
+    "priest": {
+      "id": "priest",
+      "name": "血月祭司",
+      "type": "buff",
+      "touchInterval": 1.2,
+      "attackInterval": 1.8,
+      "attackFirst": 1,
+      "windupDuration": 0.5,
+      "aura": {
+        "atk": 1.25,
+        "def": 1.18
+      }
+    },
+    "minion": {
+      "id": "minion",
+      "name": "荆棘小鬼",
+      "type": "minion",
+      "touchInterval": 1.1,
+      "attackInterval": 1.4,
+      "attackFirst": 0.5,
+      "windupDuration": 0.25
+    },
+    "boss": {
+      "id": "boss",
+      "name": "远古史莱姆王",
+      "type": "boss",
+      "touchInterval": 1.15,
+      "attackInterval": 1.85,
+      "attackFirst": 1.1,
+      "windupDuration": 0.9,
+      "boss": true
+    },
+    "frost": {
+      "id": "frost",
+      "name": "冰晶魔灵",
+      "type": "ranged",
+      "touchInterval": 1.2,
+      "attackInterval": 1.75,
+      "attackFirst": 1,
+      "windupDuration": 0.55
+    },
+    "ember": {
+      "id": "ember",
+      "name": "熔岩幼龙",
+      "type": "melee",
+      "touchInterval": 1.1,
+      "attackInterval": 1.55,
+      "attackFirst": 0.8,
+      "windupDuration": 0.42
+    },
+    "spark": {
+      "id": "spark",
+      "name": "惊雷魔眼",
+      "type": "ranged",
+      "touchInterval": 1.2,
+      "attackInterval": 1.75,
+      "attackFirst": 1,
+      "windupDuration": 0.55
+    },
+    "veil": {
+      "id": "veil",
+      "name": "暮光守卫",
+      "type": "buff",
+      "touchInterval": 1.2,
+      "attackInterval": 1.8,
+      "attackFirst": 1,
+      "windupDuration": 0.5,
+      "aura": {
+        "atk": 1.25,
+        "def": 1.18
+      }
+    },
+    "shade": {
+      "id": "shade",
+      "name": "影烛幽魂",
+      "type": "melee",
+      "touchInterval": 1.1,
+      "attackInterval": 1.55,
+      "attackFirst": 0.8,
+      "windupDuration": 0.42
+    },
+    "eclipse": {
+      "id": "eclipse",
+      "name": "蚀月魔龙",
+      "type": "boss",
+      "touchInterval": 1.15,
+      "attackInterval": 1.85,
+      "attackFirst": 1.1,
+      "windupDuration": 0.9,
+      "boss": true
+    }
+  }
+}
