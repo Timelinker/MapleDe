@@ -4,7 +4,7 @@ extends RefCounted
 
 const HP_REGEN_RATE := 0.0012
 
-static func compute(player: Dictionary, weapons: Dictionary) -> Dictionary:
+static func compute(player: Dictionary, weapons: Dictionary, level_override: int = 0) -> Dictionary:
 	var a = player.get("attr", {})
 	var attr := {
 		"str": float(a.get("str", 0)),
@@ -35,7 +35,7 @@ static func compute(player: Dictionary, weapons: Dictionary) -> Dictionary:
 		if str(slot) == "weapon":
 			weapon_gear = g
 
-	var lv: int = int(player.get("level", 1))
+	var lv: int = int(player.get("level", 1)) if level_override <= 0 else level_override
 	var wtype: String = str(weapon_gear.get("weaponType", "staff"))
 	var w: Dictionary = weapons.get(wtype, weapons.get("staff", {}))
 	var wstat: String = str(w.get("stat", "int"))
