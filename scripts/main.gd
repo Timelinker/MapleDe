@@ -15,6 +15,14 @@ const ATTACK_ANIM_TIME := 0.86
 const SLIME_HIT_FRAME := 0.1
 const SLIME_DEATH_FRAME := 0.09
 const NOTICE_TIME := 2.6
+const RARITY_BG := {"gray": "#d9d2c7", "white": "#fff6e0", "blue": "#bfe0ff", "orange": "#ffd39a", "red": "#ffb0b0"}
+const RARITY_TXT := {"gray": "#5c5044", "white": "#312d48", "blue": "#1c4f8a", "orange": "#8a4a10", "red": "#9b1c3c"}
+const ATTR_HINTS := {
+	"str": "剑、枪、双刀攻击与物防、生命",
+	"int": "杖、书攻击与法术、法力、魔防",
+	"dex": "弓类攻击、部分物防与暴击",
+	"luk": "暴击率与暴击伤害",
+}
 
 class EnemyView:
 	var index := 0
@@ -57,6 +65,17 @@ var _player_t := 0.0
 var _player_i := 0
 var _floats: Array = []
 var _rng := RandomNumberGenerator.new()
+var _panel_root: Control
+var _panel_content: Control
+var _panel_title: Label
+var _panel_msg: Label
+var _tab_char_btn: Button
+var _tab_gear_btn: Button
+var _panel_tab := "gear"
+var _panel_open := false
+var _prev_paused := false
+var _sel_gear_id := ""
+var _bag_page := 0
 
 func _ready() -> void:
 	set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -64,6 +83,7 @@ func _ready() -> void:
 	_font = _make_font()
 	_load_textures()
 	_build_ui()
+	_build_panel()
 
 	_sim = BattleSim.new()
 	_sim.name = "BattleSim"
@@ -74,6 +94,8 @@ func _ready() -> void:
 	_sim.stage_cleared.connect(_on_stage_cleared)
 	_sim.level_up.connect(_on_level_up)
 	_sim.potion_used.connect(_on_potion_used)
+	_sim.gear_dropped.connect(_on_gear_dropped)
+	_sim.gear_auto_sold.connect(_on_gear_auto_sold)
 	add_child(_sim)
 	_refresh()
 
@@ -144,7 +166,7 @@ func _build_ui() -> void:
 	add_child(_combat_label)
 	_notice_label = _label("", Vector2(24, 680), 10, "#d63f7a")
 	add_child(_notice_label)
-	add_child(_label("空格 暂停/继续 · R 重新开始 · L 循环/推进 · H 测试药水", Vector2(24, 814), 9, "#6b5b49"))
+	add_child(_label("空格 暂停 · R 重开 · L 循环 · H 药水 · T 测试掉法杖 · B 背包 · C 角色", Vector2(24, 814), 8, "#6b5b49"))
 
 	_float_root = Control.new()
 	_float_root.position = Vector2.ZERO
@@ -438,6 +460,14 @@ func _on_potion_used(kind: String, restore: int, cost: int) -> void:
 	var label_text: String = "+%d 生命" % restore if kind == "hp" else "+%d 魔力" % restore
 	_spawn_float("%s（-%d 金）" % [label_text, cost], Vector2(PLAYER_POS.x + 30.0, PLAYER_POS.y + 40.0), Color.html("#8ef5b0"), false)
 
+func _on_gear_dropped(g: Dictionary) -> void:
+	var r: String = _sim.rarity(g)
+	_show_notice("获得装备：%s（%s · 装等 %d）" % [str(g.get("name", "")), str(BattleSim.RARITY_NAMES.get(r, r)), int(g.get("ilvl", 1))])
+	_spawn_float("获得 %s" % str(g.get("name", "")), Vector2(210, ENEMY_Y - 44.0), Color.html("#d63f7a"), true)
+
+func _on_gear_auto_sold(g: Dictionary, price: int) -> void:
+	_show_notice("包裹已满，自动出售 %s（+%d 金币）" % [str(g.get("name", "")), price])
+
 # ---------- 输入 ----------
 
 func _unhandled_key_input(event: InputEvent) -> void:
@@ -445,8 +475,28 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		return
 	match event.keycode:
 		KEY_SPACE:
+			if _panel_open:
+				return
 			_sim.set_paused(not _sim.paused)
 			_pause_overlay.visible = _sim.paused
+		KEY_ESCAPE:
+			if _panel_open:
+				_close_panel()
+		KEY_B:
+			if _panel_open and _panel_tab == "gear":
+				_close_panel()
+			else:
+				_open_panel("gear")
+		KEY_C:
+			if _panel_open and _panel_tab == "char":
+				_close_panel()
+			else:
+				_open_panel("char")
+		KEY_T:
+			_sim.test_drop_once = true
+			_show_notice("测试开关：下一只怪必掉一把更好的同类法杖")
+			if _panel_open:
+				_panel_message("测试开关：下一只怪必掉一把更好的同类法杖")
 		KEY_L:
 			_sim.loop = not _sim.loop
 			_show_notice("循环本关 开" if _sim.loop else "自动推进 开")
@@ -467,6 +517,12 @@ func _reset_views() -> void:
 	_notice_t = 0.0
 	_notice_label.text = ""
 	_pause_overlay.visible = false
+	_sel_gear_id = ""
+	_bag_page = 0
+	if _panel_open:
+		_panel_open = false
+		_panel_root.visible = false
+	_panel_msg.text = ""
 	_player_anim = "idle"
 	_player_i = 0
 	_player_t = 0.0
@@ -481,6 +537,311 @@ func _reset_views() -> void:
 		v.bar.visible = false
 		v.mark.visible = false
 	_refresh()
+
+# ---------- 第 3 周：装备背包 / 角色加点面板 ----------
+
+func _build_panel() -> void:
+	_panel_root = Control.new()
+	_panel_root.position = Vector2.ZERO
+	_panel_root.size = SCREEN
+	_panel_root.visible = false
+	_panel_root.mouse_filter = Control.MOUSE_FILTER_STOP
+	add_child(_panel_root)
+	var bg := ColorRect.new()
+	bg.color = Color.html("#f3e8d3")
+	bg.position = Vector2.ZERO
+	bg.size = SCREEN
+	bg.mouse_filter = Control.MOUSE_FILTER_STOP
+	_panel_root.add_child(bg)
+	_panel_root.add_child(_rect(Vector2.ZERO, Vector2(480, 46), "#312d48"))
+	_panel_title = _label("", Vector2(14, 10), 14, "#ffda8a")
+	_panel_root.add_child(_panel_title)
+	_tab_char_btn = _make_button("角色", Vector2(276, 8), Vector2(84, 30), _on_tab_pressed.bind("char"), "#4a4266", "#fff1cf", 10)
+	_tab_gear_btn = _make_button("装备背包", Vector2(366, 8), Vector2(100, 30), _on_tab_pressed.bind("gear"), "#4a4266", "#fff1cf", 10)
+	_panel_root.add_child(_tab_char_btn)
+	_panel_root.add_child(_tab_gear_btn)
+	_panel_content = Control.new()
+	_panel_content.position = Vector2(0, 50)
+	_panel_content.size = Vector2(480, 770)
+	_panel_content.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_panel_root.add_child(_panel_content)
+	_panel_msg = _label("", Vector2(14, 792), 9, "#d63f7a")
+	_panel_msg.size = Vector2(452, 20)
+	_panel_root.add_child(_panel_msg)
+	_panel_root.add_child(_label("B 装备背包 · C 角色加点 · T 测试掉法杖 · Esc 关闭", Vector2(14, 822), 8, "#6b5b49"))
+
+func _open_panel(tab: String) -> void:
+	if not _panel_open:
+		_prev_paused = _sim.paused
+	_panel_open = true
+	_panel_tab = tab
+	if not _sim.paused:
+		_sim.set_paused(true)
+	_pause_overlay.visible = false
+	_panel_root.visible = true
+	_panel_msg.text = ""
+	_rebuild_panel()
+
+func _close_panel() -> void:
+	_panel_open = false
+	_panel_root.visible = false
+	if not _prev_paused:
+		_sim.set_paused(false)
+	_pause_overlay.visible = _sim.paused
+	_refresh()
+
+func _clear_children(node: Node) -> void:
+	for ch in node.get_children():
+		node.remove_child(ch)
+		ch.queue_free()
+
+func _style(bg: String, border: String = "#b49a78", border_w: int = 1, radius: int = 5) -> StyleBoxFlat:
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color.html(bg)
+	sb.border_color = Color.html(border)
+	sb.set_border_width_all(border_w)
+	sb.set_corner_radius_all(radius)
+	return sb
+
+func _make_button(text: String, pos: Vector2, sz: Vector2, cb: Callable, bg: String = "#fff8e8", fg: String = "#312d48", font_size: int = 9, border: String = "#b49a78", border_w: int = 1) -> Button:
+	var b := Button.new()
+	b.text = text
+	b.position = pos
+	b.size = sz
+	b.focus_mode = Control.FOCUS_NONE
+	b.clip_text = true
+	b.add_theme_font_override("font", _font)
+	b.add_theme_font_size_override("font_size", font_size)
+	b.add_theme_color_override("font_color", Color.html(fg))
+	b.add_theme_color_override("font_hover_color", Color.html(fg))
+	b.add_theme_color_override("font_pressed_color", Color.html(fg))
+	b.add_theme_color_override("font_disabled_color", Color.html("#a89c8c"))
+	b.add_theme_stylebox_override("normal", _style(bg, border, border_w))
+	b.add_theme_stylebox_override("hover", _style("#" + Color.html(bg).lightened(0.10).to_html(false), "#d63f7a"))
+	b.add_theme_stylebox_override("pressed", _style("#" + Color.html(bg).darkened(0.08).to_html(false), "#d63f7a"))
+	b.add_theme_stylebox_override("disabled", _style("#e9e0d0", "#cfc3b0"))
+	if cb.is_valid():
+		b.pressed.connect(cb)
+	return b
+
+func _panel_box(pos: Vector2, sz: Vector2, bg: String = "#fff8e8", border: String = "#d7c3a7") -> Panel:
+	var p := Panel.new()
+	p.position = pos
+	p.size = sz
+	p.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	p.add_theme_stylebox_override("panel", _style(bg, border))
+	return p
+
+func _panel_message(text: String) -> void:
+	_panel_msg.text = text
+
+func _on_tab_pressed(tab: String) -> void:
+	_panel_tab = tab
+	_panel_msg.text = ""
+	_rebuild_panel()
+
+func _rebuild_panel() -> void:
+	if not _panel_open:
+		return
+	_panel_title.text = "角色与加点" if _panel_tab == "char" else "装备与背包"
+	_style_tab(_tab_char_btn, _panel_tab == "char")
+	_style_tab(_tab_gear_btn, _panel_tab == "gear")
+	_clear_children(_panel_content)
+	if _panel_tab == "gear":
+		_build_gear_tab()
+	else:
+		_build_char_tab()
+
+func _style_tab(btn: Button, active: bool) -> void:
+	var bg: String = "#ffe08a" if active else "#4a4266"
+	var fg: Color = Color.html("#312d48" if active else "#fff1cf")
+	btn.add_theme_stylebox_override("normal", _style(bg, "#ffda8a"))
+	btn.add_theme_stylebox_override("hover", _style("#ffe9a8" if active else "#5a5178", "#ffda8a"))
+	btn.add_theme_stylebox_override("pressed", _style("#ffd76a" if active else "#3c3554", "#ffda8a"))
+	btn.add_theme_color_override("font_color", fg)
+	btn.add_theme_color_override("font_hover_color", fg)
+	btn.add_theme_color_override("font_pressed_color", fg)
+
+# ---------- 装备与背包页 ----------
+
+func _build_gear_tab() -> void:
+	var c: Control = _panel_content
+	c.add_child(_label("已穿戴 · 点击查看（%d/7）" % _sim.equipment.size(), Vector2(12, 4), 9, "#6b5b49"))
+	for i in range(BattleSim.SLOT_ORDER.size()):
+		var slot: String = str(BattleSim.SLOT_ORDER[i])
+		var col: int = i % 4
+		var row: int = 0 if i < 4 else 1
+		var pos := Vector2(10 + col * 117, 22 + row * 46)
+		var g = _sim.equipment.get(slot)
+		if typeof(g) == TYPE_DICTIONARY:
+			var gd: Dictionary = g
+			var r: String = _sim.rarity(gd)
+			var gid: String = str(gd.get("id", ""))
+			var txt: String = "%s·%s" % [str(BattleSim.SLOT_NAMES.get(slot, slot)), str(gd.get("name", ""))]
+			var selected: bool = gid == _sel_gear_id
+			c.add_child(_make_button(txt, pos, Vector2(112, 42), _on_gear_cell_pressed.bind(gid), str(RARITY_BG.get(r, "#fff8e8")), str(RARITY_TXT.get(r, "#312d48")), 8, "#d63f7a" if selected else "#b49a78", 2 if selected else 1))
+		else:
+			var b := _make_button("%s·空" % str(BattleSim.SLOT_NAMES.get(slot, slot)), pos, Vector2(112, 42), Callable(), "#e9e0d0", "#a89c8c", 8)
+			b.disabled = true
+			c.add_child(b)
+	var total: int = _sim.bag.size()
+	var pages: int = maxi(1, int(ceil(float(total) / float(BattleSim.BAG_PAGE_SIZE))))
+	_bag_page = clampi(_bag_page, 0, pages - 1)
+	c.add_child(_label("包裹 %d/%d · 第 %d/%d 页" % [total, BattleSim.BAG_CAPACITY, _bag_page + 1, pages], Vector2(12, 118), 9, "#6b5b49"))
+	var prev_btn := _make_button("上一页", Vector2(324, 112), Vector2(64, 28), _on_bag_page.bind(-1), "#fff8e8", "#312d48", 8)
+	prev_btn.disabled = _bag_page <= 0
+	c.add_child(prev_btn)
+	var next_btn := _make_button("下一页", Vector2(396, 112), Vector2(64, 28), _on_bag_page.bind(1), "#fff8e8", "#312d48", 8)
+	next_btn.disabled = _bag_page + 1 >= pages
+	c.add_child(next_btn)
+	var start: int = _bag_page * BattleSim.BAG_PAGE_SIZE
+	for i in range(BattleSim.BAG_PAGE_SIZE):
+		var col: int = i % 5
+		var row: int = int(i / 5.0)
+		var pos := Vector2(10 + col * 92, 148 + row * 72)
+		var idx: int = start + i
+		if idx < total:
+			var g: Dictionary = _sim.bag[idx]
+			var r: String = _sim.rarity(g)
+			var gid: String = str(g.get("id", ""))
+			var txt := "Lv%d %s" % [int(g.get("ilvl", 1)), str(g.get("name", ""))]
+			var selected: bool = gid == _sel_gear_id
+			c.add_child(_make_button(txt, pos, Vector2(88, 66), _on_gear_cell_pressed.bind(gid), str(RARITY_BG.get(r, "#fff8e8")), str(RARITY_TXT.get(r, "#312d48")), 8, "#d63f7a" if selected else "#b49a78", 2 if selected else 1))
+		else:
+			var empty_btn := _make_button("空", pos, Vector2(88, 66), Callable(), "#e9e0d0", "#a89c8c", 8)
+			empty_btn.disabled = true
+			c.add_child(empty_btn)
+	c.add_child(_panel_box(Vector2(10, 444), Vector2(460, 178)))
+	_build_gear_detail(c)
+	c.add_child(_label("不自动换装。包裹满 40 件时，新掉落自动出售；外观不受影响。", Vector2(12, 632), 8, "#6b5b49"))
+
+func _build_gear_detail(c: Control) -> void:
+	var g: Dictionary = _find_gear(_sel_gear_id)
+	if g.is_empty():
+		c.add_child(_label("点选一件装备，查看属性与操作", Vector2(22, 520), 9, "#8a7c6a"))
+		return
+	var slot: String = str(g.get("slot", ""))
+	var r: String = _sim.rarity(g)
+	var equipped: bool = _equipped_slot_of(_sel_gear_id) != ""
+	c.add_child(_label("%s · %s · 装等 %d" % [str(g.get("name", "")), str(BattleSim.RARITY_NAMES.get(r, r)), int(g.get("ilvl", 1))], Vector2(22, 452), 11, str(RARITY_TXT.get(r, "#312d48"))))
+	var ms: String = str(g.get("main_stat", "str"))
+	var ss: String = str(g.get("sub_stat", "luk"))
+	c.add_child(_label("%s +%d · %s +%d · 攻%d 防%d" % [str(BattleSim.ATTR_NAMES.get(ms, ms)), int(g.get("main", 0)), str(BattleSim.ATTR_NAMES.get(ss, ss)), int(g.get("sub", 0)), int(g.get("atk", 0)), int(g.get("def", 0))], Vector2(22, 474), 9, "#443644"))
+	c.add_child(_label("HP+%d · MP+%d · 强化次数 %d/%d · %s" % [int(g.get("hp", 0)), int(g.get("mp", 0)), int(g.get("enhance_used", 0)), int(g.get("max_enhance", 0)), str(BattleSim.SLOT_NAMES.get(slot, slot))], Vector2(22, 492), 9, "#443644"))
+	if slot == "weapon":
+		var wt: String = str(g.get("weapon_type", "staff"))
+		var wcfg: Dictionary = _sim.weapons_cfg.get(wt, {})
+		var wstat: String = str(wcfg.get("stat", "int"))
+		c.add_child(_label("武器：%s · %s加成 · %.2f秒/击" % [str(wcfg.get("name", wt)), str(BattleSim.ATTR_NAMES.get(wstat, wstat)), float(wcfg.get("speed", 1.0))], Vector2(22, 510), 9, "#443644"))
+	if equipped:
+		c.add_child(_label("已穿戴", Vector2(22, 570), 10, "#3a8a5c"))
+		return
+	var old = _sim.equipment.get(slot)
+	if typeof(old) == TYPE_DICTIONARY:
+		var od: Dictionary = old
+		c.add_child(_label("当前穿戴：%s · %s +%d · 攻%d 防%d" % [str(od.get("name", "")), str(BattleSim.ATTR_NAMES.get(str(od.get("main_stat", "str")), "")), int(od.get("main", 0)), int(od.get("atk", 0)), int(od.get("def", 0))], Vector2(22, 532), 8, "#6b5b49"))
+	var gid: String = str(g.get("id", ""))
+	c.add_child(_make_button("穿戴", Vector2(22, 566), Vector2(120, 40), _on_equip_pressed.bind(gid), "#ffe08a", "#312d48", 10))
+	c.add_child(_make_button("出售 %dG" % _sim.sell_price(g), Vector2(154, 566), Vector2(120, 40), _on_sell_pressed.bind(gid), "#fff8e8", "#d63f7a", 10))
+
+func _find_gear(id: String) -> Dictionary:
+	if id == "":
+		return {}
+	for slot in BattleSim.SLOT_ORDER:
+		var g = _sim.equipment.get(slot)
+		if typeof(g) == TYPE_DICTIONARY and str(g.get("id", "")) == id:
+			var gd: Dictionary = g
+			return gd
+	for item in _sim.bag:
+		if typeof(item) == TYPE_DICTIONARY and str(item.get("id", "")) == id:
+			var bd: Dictionary = item
+			return bd
+	return {}
+
+func _equipped_slot_of(id: String) -> String:
+	if id == "":
+		return ""
+	for slot in BattleSim.SLOT_ORDER:
+		var g = _sim.equipment.get(slot)
+		if typeof(g) == TYPE_DICTIONARY and str(g.get("id", "")) == id:
+			return str(slot)
+	return ""
+
+func _on_gear_cell_pressed(id: String) -> void:
+	_sel_gear_id = id
+	_panel_msg.text = ""
+	_rebuild_panel()
+
+func _on_bag_page(delta: int) -> void:
+	_bag_page += delta
+	_rebuild_panel()
+
+func _on_equip_pressed(id: String) -> void:
+	var g: Dictionary = _find_gear(id)
+	var gname: String = str(g.get("name", "装备"))
+	if _sim.equip(id):
+		_sel_gear_id = id
+		_panel_message("已穿戴 %s；属性只重算一次，生命/魔力按上限比例换算" % gname)
+		_rebuild_panel()
+
+func _on_sell_pressed(id: String) -> void:
+	var g: Dictionary = _find_gear(id)
+	var gname: String = str(g.get("name", "装备"))
+	var price: int = _sim.sell_bag_item(id)
+	if price > 0:
+		if _sel_gear_id == id:
+			_sel_gear_id = ""
+		_panel_message("出售 %s，获得 %d 金币" % [gname, price])
+		_rebuild_panel()
+
+# ---------- 角色与加点页 ----------
+
+func _alloc_total() -> int:
+	var n := 0
+	for k in BattleSim.ATTR_KEYS:
+		n += int(_sim.alloc.get(k, 0))
+	return n
+
+func _build_char_tab() -> void:
+	var c: Control = _panel_content
+	var st: Dictionary = _sim.stats
+	var wtype: String = str(st.get("weapon_type", "staff"))
+	var wcfg: Dictionary = _sim.weapons_cfg.get(wtype, {})
+	var wstat: String = str(wcfg.get("stat", "int"))
+	c.add_child(_label("冒险者 Lv.%d · 属性点 %d · 天赋点 %d · 金币 %d" % [int(_sim.level), int(_sim.attr_points), int(_sim.skill_points), int(_sim.gold)], Vector2(12, 6), 10, "#312d48"))
+	c.add_child(_panel_box(Vector2(10, 28), Vector2(460, 88)))
+	c.add_child(_label("攻击 %.1f · 攻速 %.2fs/击 · 暴击 %.1f%%（×%.2f）" % [float(st["attack"]), float(st["attack_interval"]), float(st["crit_rate"]) * 100.0, float(st["crit_dmg"])], Vector2(22, 38), 9, "#443644"))
+	c.add_child(_label("法术强度 %.1f · 物理防御 %.1f · 魔法防御 %.1f" % [float(st["spell_power"]), float(st["defense"]), float(st["magic_defense"])], Vector2(22, 60), 9, "#443644"))
+	c.add_child(_label("生命上限 %d · 魔力上限 %d · 武器：%s（%s加成）" % [int(st["max_hp"]), int(st["max_mp"]), str(wcfg.get("name", wtype)), str(BattleSim.ATTR_NAMES.get(wstat, wstat))], Vector2(22, 82), 9, "#443644"))
+	c.add_child(_label("自由属性（已加点数 %d，可返还 %d）" % [_alloc_total(), _sim.refundable_points()], Vector2(12, 126), 10, "#312d48"))
+	var refund_btn := _make_button("免费重置", Vector2(346, 120), Vector2(114, 34), _on_refund_pressed, "#ffe08a", "#312d48", 10)
+	refund_btn.disabled = _sim.refundable_points() <= 0
+	c.add_child(refund_btn)
+	for i in range(BattleSim.ATTR_KEYS.size()):
+		var key: String = str(BattleSim.ATTR_KEYS[i])
+		var y: float = 162.0 + float(i) * 74.0
+		c.add_child(_panel_box(Vector2(10, y), Vector2(460, 66)))
+		var total: int = int(st["attr"].get(key, 0))
+		var tag: String = "（武器加成）" if key == wstat else ""
+		c.add_child(_label("%s  %d  %s   加点 +%d" % [str(BattleSim.ATTR_NAMES.get(key, key)), total, tag, int(_sim.alloc.get(key, 0))], Vector2(22, y + 8), 10, "#312d48"))
+		c.add_child(_label(str(ATTR_HINTS.get(key, "")), Vector2(22, y + 32), 8, "#6b5b49"))
+		var add_btn := _make_button("+1", Vector2(394, y + 15), Vector2(64, 36), _on_alloc_pressed.bind(key), "#ffe08a", "#312d48", 11)
+		add_btn.disabled = _sim.attr_points <= 0
+		c.add_child(add_btn)
+	c.add_child(_label("加点时 +5 生命 / +3 魔力（上限封顶）；重置返还的点再次分配不会重复回复。", Vector2(12, 466), 8, "#6b5b49"))
+
+func _on_alloc_pressed(key: String) -> void:
+	if _sim.allocate(key):
+		_panel_message("%s +1（剩余属性点 %d）" % [str(BattleSim.ATTR_NAMES.get(key, key)), int(_sim.attr_points)])
+		_rebuild_panel()
+
+func _on_refund_pressed() -> void:
+	var n: int = _sim.refund_points()
+	if n > 0:
+		_panel_message("已免费返还 %d 点属性（装备与天赋不变）" % n)
+	else:
+		_panel_message("没有可返还的属性点")
+	_rebuild_panel()
 
 # ---------- 工具 ----------
 
