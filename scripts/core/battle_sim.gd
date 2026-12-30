@@ -106,7 +106,8 @@ func load_new_game() -> void:
 	gold = int(base_player.get("gold", 0))
 	stage = int(base_player.get("stage", 1))
 	stage_kills = int(base_player.get("stageKills", 0))
-	group_index = int(base_player.get("groupIndex", 0))
+	# V0.12 freshV4：新开局 groupIndex=0（先刷第一组 ['slime']）。new_player.json 是中局快照，groupIndex=1 不能套用
+	group_index = 0
 	wins = []
 	deaths = 0
 	total_kills = 0

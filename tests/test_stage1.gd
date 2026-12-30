@@ -45,5 +45,26 @@ func _ready() -> void:
 	ok = ok and pass2
 	sim2.free()
 
+	# ---------- 药水 + 新开局首组怪 ----------
+	var sim3 = BattleSim.new()
+	sim3.auto_save = false
+	sim3.load_new_game()
+	sim3.seed_rng(7)
+	var potion_log: Array = []
+	sim3.potion_used.connect(func(kind, restore, cost): potion_log.append([kind, restore, cost]))
+	sim3.step(BattleSim.LOGIC_STEP)
+	sim3.step(BattleSim.LOGIC_STEP)
+	var first_group_single: bool = sim3.enemies.size() == 1
+	sim3.hp = float(sim3.stats["max_hp"]) * 0.30
+	sim3.mp = float(sim3.stats["max_mp"]) * 0.20
+	var gold_before: int = sim3.gold
+	sim3.step(BattleSim.LOGIC_STEP)
+	print("== 药水测试 ==")
+	print("首组怪数量 %d | 触发 %s | 金币 %d → %d | 生命 %d/%d | 魔力 %d/%d" % [sim3.enemies.size(), str(potion_log), gold_before, sim3.gold, int(ceil(sim3.hp)), int(sim3.stats["max_hp"]), int(sim3.mp), int(sim3.stats["max_mp"])])
+	var pass3: bool = first_group_single and potion_log.size() == 2 and sim3.gold == gold_before - 9 and sim3.hp > float(sim3.stats["max_hp"]) * 0.5 and sim3.mp > float(sim3.stats["max_mp"]) * 0.4
+	print("RESULT_POTION ", "PASS" if pass3 else "FAIL")
+	ok = ok and pass3
+	sim3.free()
+
 	print("RESULT ", "PASS" if ok else "FAIL")
 	get_tree().quit(0 if ok else 1)

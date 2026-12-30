@@ -144,7 +144,7 @@ func _build_ui() -> void:
 	add_child(_combat_label)
 	_notice_label = _label("", Vector2(24, 680), 10, "#d63f7a")
 	add_child(_notice_label)
-	add_child(_label("空格 暂停 / 继续 · R 重新开始 · L 循环/推进 切换", Vector2(24, 814), 9, "#6b5b49"))
+	add_child(_label("空格 暂停/继续 · R 重新开始 · L 循环/推进 · H 测试药水", Vector2(24, 814), 9, "#6b5b49"))
 
 	_float_root = Control.new()
 	_float_root.position = Vector2.ZERO
@@ -451,6 +451,11 @@ func _unhandled_key_input(event: InputEvent) -> void:
 			_sim.loop = not _sim.loop
 			_show_notice("循环本关 开" if _sim.loop else "自动推进 开")
 			_refresh()
+		KEY_H:
+			# 仅测试用：把生命压到 30%、魔力压到 20%，验证自动药水触发与扣费
+			_sim.hp = float(_sim.stats["max_hp"]) * 0.30
+			_sim.mp = float(_sim.stats["max_mp"]) * 0.20
+			_show_notice("测试：生命 30% / 魔力 20%，等待药水触发")
 		KEY_R:
 			_sim.restart()
 			_reset_views()
