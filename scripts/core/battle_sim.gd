@@ -1,10 +1,12 @@
 extends Node
-## 第 3 周：装备掉落 / 背包 / 换装 / 出售 / 属性加点与免费重置（V0.12 数值子集）
-## 对照 HTML：tick() / playerAttack() / killEnemy() / dropGear() / receive12() / equip() /
-##           sellBagItem() / rarity() / sellPrice() / allocate() / refund() / stageClear() / addXp()
-## 待后续实现：卷轴与强化（第 4 周）、天赋效果、主动技能、精英怪、外观、离线结算
+## 第 4 周：卷轴掉落与强化 / 火球术（主动技能）/ 第二关“静谧森林” / 选关与循环（V0.12 数值子集）
+## 对照 HTML：enhance() / scrollAward12() / dropScroll() / tier12 / fee12 / skillCost() / useActiveSkill() /
+##           playerStrike() / multiplier() / travel() / tick() / killEnemy()
+## 第 3 周已有：dropGear() / receive12() / equip() / sellBagItem() / rarity() / sellPrice() / allocate() / refund()
+## 待后续实现：天赋树其余节点与元素专精、精英怪、外观、离线结算
 
 signal player_hit(uid: int, dmg: int, crit: bool)
+signal skill_cast(skill_id: String, uid: int, dmg: int, crit: bool, element: String, elem_mult: float)
 signal enemy_hit_player(dmg: int)
 signal enemy_died(uid: int, gold_gain: int, xp_gain: int)
 signal enemy_spawned
@@ -14,6 +16,9 @@ signal level_up(new_level: int)
 signal potion_used(kind: String, restore: int, cost: int)
 signal gear_dropped(gear: Dictionary)
 signal gear_auto_sold(gear: Dictionary, price: int)
+signal gear_enhanced(gear: Dictionary, tier: String, success: bool, bonus: int)
+signal scroll_dropped(stat: String, tier: String)
+signal stage_traveled(stage: int)
 signal state_changed
 
 const StatsCalc = preload("res://scripts/core/stats_calc.gd")
@@ -31,7 +36,7 @@ const HP_REGEN := 0.0012
 const POTION_HP_CD := 8.0
 const POTION_MP_CD := 7.0
 const SAVE_PATH := "user://save_starlight.json"
-const SAVE_VERSION := 2
+const SAVE_VERSION := 3
 
 # ---------- 第 3 周：装备 / 背包 / 属性 ----------
 const SLOT_ORDER := ["helmet", "armor", "pants", "shoes", "gloves", "weapon", "cloak"]
@@ -51,6 +56,22 @@ const BAG_PAGE_SIZE := 20
 const RARITY_SELL := {"gray": 1, "white": 3, "blue": 7, "orange": 35, "red": 90}
 const RARITY_NAMES := {"gray": "灰色", "white": "白色", "blue": "蓝色", "orange": "橙色", "red": "红色"}
 const GEAR_PREFIXES := ["旅者", "星砂", "青叶"]
+
+# ---------- 第 4 周：卷轴 / 强化 / 主动技能 / 元素 ----------
+## V0.12：tier12 = {'100':2,'60':4,'10':20}；fee12 = 12 + 5*level + enhanceUsed*9
+const SCROLL_TIERS := ["100", "60", "10"]
+const SCROLL_BONUS := {"100": 2, "60": 4, "10": 20}
+const SCROLL_CHANCE := {"100": 1.0, "60": 0.6, "10": 0.1}
+const SCROLL_NAMES := {"100": "100%", "60": "60%", "10": "10%"}
+const SCROLL_STATS := ["str", "int", "dex"]
+const SCROLL_DRY_LIMIT := 12
+const SCROLL_LOW_TOTAL := 6
+const ELEMENTS := {"fire": "火", "ice": "冰", "lightning": "雷", "holy": "圣", "dark": "暗"}
+## 第 4 周只做火球术；数值与 reference/talents.json 的 fireball 节点一致
+const SKILL_ORDER := ["fireball"]
+const SKILLS := {
+	"fireball": {"id": "fireball", "name": "火球术", "kind": "active", "element": "fire", "target": "single", "mult": 1.8, "cd": 3.0, "mp": 12},
+}
 
 var base_player: Dictionary = {}
 var weapons_cfg: Dictionary = {}
@@ -102,6 +123,14 @@ var recalc_count := 0
 var test_force_staff_drop := false
 var test_drop_once := false
 
+# 卷轴、强化保底、已学技能与冷却
+var scrolls: Dictionary = {}
+var scroll_dry := 0
+var skill_levels: Dictionary = {}
+var skill_cd: Dictionary = {}
+## 存档路径单独成变量，测试可改到临时文件，避免覆盖正式存档
+var save_path := SAVE_PATH
+
 var _acc := 0.0
 var _save_acc := 0.0
 var _uid_counter := 0
@@ -142,6 +171,247 @@ func _init_starter_gear() -> void:
 			if typeof(item) == TYPE_DICTIONARY:
 				bag.append(_norm_gear(item))
 
+# ---------- 第 4 周：卷轴与强化 ----------
+
+## V0.12 freshV4 + defaultState：10% 档 str1/int2/dex1，60% 档各 1，100% 档各 3
+func _init_scrolls() -> void:
+	scrolls = {
+		"str": 1, "int": 2, "dex": 1,
+		"scroll60": {"str": 1, "int": 1, "dex": 1},
+		"scroll100": {"str": 3, "int": 3, "dex": 3},
+	}
+	scroll_dry = 0
+
+func _load_scrolls(src: Dictionary) -> void:
+	_init_scrolls()
+	for stat in SCROLL_STATS:
+		scrolls[stat] = int(src.get(stat, 0))
+	for tier in ["60", "100"]:
+		var key: String = "scroll" + tier
+		var bucket = src.get(key, {})
+		if typeof(bucket) == TYPE_DICTIONARY:
+			for stat in SCROLL_STATS:
+				scrolls[key][stat] = int(bucket.get(stat, 0))
+
+func _scrolls_copy() -> Dictionary:
+	return {
+		"str": int(scrolls.get("str", 0)), "int": int(scrolls.get("int", 0)), "dex": int(scrolls.get("dex", 0)),
+		"scroll60": {
+			"str": int(scrolls.get("scroll60", {}).get("str", 0)),
+			"int": int(scrolls.get("scroll60", {}).get("int", 0)),
+			"dex": int(scrolls.get("scroll60", {}).get("dex", 0)),
+		},
+		"scroll100": {
+			"str": int(scrolls.get("scroll100", {}).get("str", 0)),
+			"int": int(scrolls.get("scroll100", {}).get("int", 0)),
+			"dex": int(scrolls.get("scroll100", {}).get("dex", 0)),
+		},
+	}
+
+## 10% 档存在 scrolls[stat]；60% / 100% 档存在 scrolls.scroll60 / scrolls.scroll100
+func scroll_count(tier: String, stat: String) -> int:
+	if not SCROLL_STATS.has(stat):
+		return 0
+	if tier == "10":
+		return int(scrolls.get(stat, 0))
+	var bucket = scrolls.get("scroll" + tier, {})
+	if typeof(bucket) != TYPE_DICTIONARY:
+		return 0
+	return int(bucket.get(stat, 0))
+
+func _add_scroll(tier: String, stat: String, n: int) -> void:
+	if not SCROLL_STATS.has(stat):
+		return
+	if tier == "10":
+		scrolls[stat] = maxi(0, int(scrolls.get(stat, 0)) + n)
+		return
+	var key: String = "scroll" + tier
+	var bucket = scrolls.get(key, {})
+	if typeof(bucket) != TYPE_DICTIONARY:
+		bucket = {}
+		scrolls[key] = bucket
+	bucket[stat] = maxi(0, int(bucket.get(stat, 0)) + n)
+
+func scrolls_total(stat: String) -> int:
+	return scroll_count("10", stat) + scroll_count("60", stat) + scroll_count("100", stat)
+
+## V0.12 fee12：12 + 5*装备等级 + 已强化次数*9
+func enhance_fee(g: Dictionary) -> int:
+	return 12 + 5 * int(g.get("level", 1)) + int(g.get("enhance_used", 0)) * 9
+
+## 界面用：返回不能强化的原因（空字符串表示可以强化）
+func enhance_block_reason(g: Dictionary, tier: String) -> String:
+	if int(g.get("enhance_used", 0)) >= int(g.get("max_enhance", 0)):
+		return "次数已满"
+	if scroll_count(tier, str(g.get("main_stat", "str"))) <= 0:
+		return "卷轴不足"
+	if gold < enhance_fee(g):
+		return "金币不足"
+	return ""
+
+## V0.12 enhance(tier)：次数满 / 缺卷轴 / 金币不足都直接拒绝且不扣任何资源；
+## 成功扣卷轴 + 金币、次数 +1，再按 100% / 60% / 10% 判定成败；失败同样消耗次数与卷轴
+func enhance(gear_id: String, tier: String) -> Dictionary:
+	var res: Dictionary = {"ok": false, "success": false, "bonus": 0, "cost": 0, "reason": "", "main_before": 0, "main_after": 0}
+	if not SCROLL_BONUS.has(tier):
+		res["reason"] = "未知卷轴"
+		return res
+	var g: Dictionary = find_gear(gear_id)
+	if g.is_empty():
+		res["reason"] = "找不到装备"
+		return res
+	var ms: String = str(g.get("main_stat", "str"))
+	var before: int = int(g.get("main", 0))
+	res["main_before"] = before
+	res["main_after"] = before
+	if int(g.get("enhance_used", 0)) >= int(g.get("max_enhance", 0)):
+		res["reason"] = "强化次数已满"
+		return res
+	if scroll_count(tier, ms) <= 0:
+		res["reason"] = "对应卷轴不足"
+		return res
+	var cost: int = enhance_fee(g)
+	if gold < cost:
+		res["reason"] = "金币不足"
+		return res
+	res["cost"] = cost
+	_add_scroll(tier, ms, -1)
+	gold -= cost
+	g["enhance_used"] = int(g.get("enhance_used", 0)) + 1
+	var bonus: int = int(SCROLL_BONUS[tier])
+	var ok: bool = _rng.randf() < float(SCROLL_CHANCE[tier])
+	res["ok"] = true
+	res["success"] = ok
+	if ok:
+		g["main"] = before + bonus
+		g["enhance_success"] = int(g.get("enhance_success", 0)) + 1
+		res["bonus"] = bonus
+		res["main_after"] = before + bonus
+		# 只有穿在身上的装备才影响面板；生命/魔力当前值不变（上限可能提高）
+		for slot in SLOT_ORDER:
+			var worn = equipment.get(slot)
+			if typeof(worn) == TYPE_DICTIONARY and str(worn.get("id", "")) == gear_id:
+				_recalc_stats()
+				break
+	gear_enhanced.emit(g, tier, ok, bonus)
+	state_changed.emit()
+	return res
+
+func find_gear(id: String) -> Dictionary:
+	if id == "":
+		return {}
+	for slot in SLOT_ORDER:
+		var g = equipment.get(slot)
+		if typeof(g) == TYPE_DICTIONARY and str(g.get("id", "")) == id:
+			return g
+	for item in bag:
+		if typeof(item) == TYPE_DICTIONARY and str(item.get("id", "")) == id:
+			return item
+	return {}
+
+## V0.12 scrollAward12：主属性三档卷不足 6 张记“缺货”，连续 12 杀保底掉一张；已通关的关卡基础掉率×0.25
+func _scroll_award(rate: float) -> bool:
+	var primary: String = str(stats.get("weapon_stat", "int"))
+	var low: bool = scrolls_total(primary) < SCROLL_LOW_TOTAL
+	var r: float = rate
+	if wins.has(stage):
+		r *= 0.25
+	scroll_dry = scroll_dry + 1 if low else 0
+	if scroll_dry >= SCROLL_DRY_LIMIT:
+		drop_scroll(true)
+	elif _rng.randf() < r:
+		drop_scroll(false)
+	else:
+		return false
+	return true
+
+## V0.12 dropScroll：68%（或保底强制）掉当前武器主属性卷，否则另两属性随机；
+## 档位概率：10% 档 = 关≥9 ? 15% : 关≥5 ? 10% : 5%；60% 档 = 29% + 3.4%×关；其余 100%
+func drop_scroll(force: bool = false) -> Dictionary:
+	var primary: String = str(stats.get("weapon_stat", "int"))
+	var rest: Array = []
+	for k in SCROLL_STATS:
+		if k != primary:
+			rest.append(k)
+	var stat: String = primary
+	if not force and rest.size() > 0:
+		if _rng.randf() >= 0.68:
+			stat = str(rest[0]) if _rng.randf() < 0.5 else str(rest[1])
+	var rr: float = _rng.randf()
+	var p10: float = 0.15 if stage >= 9 else (0.10 if stage >= 5 else 0.05)
+	var tier: String = "10" if rr < p10 else ("60" if rr < 0.29 + 0.034 * float(stage) else "100")
+	if stat == primary:
+		scroll_dry = 0
+	_add_scroll(tier, stat, 1)
+	scroll_dropped.emit(stat, tier)
+	return {"stat": stat, "tier": tier}
+
+# ---------- 第 4 周：主动技能（火球术） ----------
+
+func skill_cost(id: String) -> int:
+	var sk: Dictionary = SKILLS.get(id, {})
+	return int(sk.get("mp", 0))
+
+## 角色页花 1 天赋点学习火球术（第 4 周只开放这一个主动技能）
+func learn_skill(id: String) -> bool:
+	if not SKILLS.has(id):
+		return false
+	if int(skill_levels.get(id, 0)) > 0:
+		return false
+	if skill_points < 1:
+		return false
+	skill_points -= 1
+	skill_levels[id] = 1
+	skill_cd[id] = 0.0
+	state_changed.emit()
+	return true
+
+## V0.12 元素专精加成：目前没有天赋专精，恒为 1.0（第 4 周只保留公式结构）
+func _element_bonus(_el: String) -> float:
+	return 1.0
+
+## 按 V0.12 的 tick 顺序：每个已学主动技能先减冷却，冷却好了、蓝够、有活怪就施放并重置冷却
+func _tick_active_skills(dt: float) -> void:
+	if _target_enemy().is_empty():
+		return
+	for id in SKILL_ORDER:
+		if int(skill_levels.get(id, 0)) <= 0:
+			continue
+		var sk: Dictionary = SKILLS.get(id, {})
+		if sk.is_empty():
+			continue
+		var left: float = maxf(0.0, float(skill_cd.get(id, 0.0)) - dt)
+		skill_cd[id] = left
+		if left > 0.0:
+			continue
+		var cost: int = skill_cost(id)
+		if mp < float(cost) or _target_enemy().is_empty():
+			continue
+		mp -= float(cost)
+		_use_active_skill(sk)
+		skill_cd[id] = float(sk.get("cd", 0.0))
+
+## V0.12 useActiveSkill：火球术按 法术强度 × 元素专精 计算，倍率 1.8×(1+0.2×(等级-1))，可暴击
+func _use_active_skill(sk: Dictionary) -> void:
+	var e: Dictionary = _target_enemy()
+	if e.is_empty():
+		return
+	var id: String = str(sk.get("id", ""))
+	var el: String = str(sk.get("element", ""))
+	var amp: float = float(stats["attack"])
+	if el != "":
+		amp = float(stats["spell_power"]) * _element_bonus(el)
+	var lv: int = maxi(1, int(skill_levels.get(id, 1)))
+	var mult: float = float(sk.get("mult", 1.0)) * (1.0 + 0.2 * float(lv - 1))
+	var targets: Array = [e]
+	if str(sk.get("target", "single")) == "all":
+		targets = []
+		for x in enemies:
+			if bool(x.get("alive", false)) and float(x.get("hp", 0.0)) > 0.0:
+				targets.append(x)
+	for t in targets:
+		_strike(t, amp * mult, el, true, id)
+
 func load_new_game() -> void:
 	_init_refs()
 	level = int(base_player.get("level", 1))
@@ -167,6 +437,9 @@ func load_new_game() -> void:
 	alloc = {"str": 0, "int": 0, "dex": 0, "luk": 0}
 	reallocated = 0
 	_init_starter_gear()
+	_init_scrolls()
+	skill_levels = {}
+	skill_cd = {}
 	test_force_staff_drop = false
 	test_drop_once = false
 	_recalc_stats()
@@ -520,6 +793,9 @@ func step(dt: float) -> void:
 		if player_cd <= 0.0:
 			_player_attack()
 			player_cd += float(stats["attack_interval"])
+		_tick_active_skills(dt)
+		if paused or cleared:
+			return
 		for e in enemies.duplicate():
 			if hp <= 0.0:
 				break
@@ -555,6 +831,59 @@ func _stage_groups(st: int) -> Array:
 		return stage_waves[st - 1].get("groups", [])
 	return []
 
+func stage_is_boss(n: int) -> bool:
+	if n >= 1 and n <= stage_waves.size():
+		return bool(stage_waves[n - 1].get("boss", false))
+	return false
+
+## 该关会出现的怪物 id（按出场顺序去重；有召唤师时补上小鬼），供选关面板显示弱点/抗性
+func stage_foes(n: int) -> Array:
+	var seen: Array = []
+	for grp in _stage_groups(n):
+		if typeof(grp) != TYPE_ARRAY:
+			continue
+		for id in grp:
+			if not seen.has(str(id)):
+				seen.append(str(id))
+	if seen.has("shaman") and not seen.has("minion"):
+		seen.append("minion")
+	return seen
+
+func monster_name(id: String) -> String:
+	return str(monsters.get(id, {}).get("name", id))
+
+## V0.12 选关面板：弱[第一弱点] 抗[第二抗性]
+func affinity_text(id: String) -> String:
+	var aff: Array = affinities.get(id, [])
+	if aff.size() >= 2:
+		return "弱%s 抗%s" % [str(ELEMENTS.get(str(aff[0]), aff[0])), str(ELEMENTS.get(str(aff[1]), aff[1]))]
+	return ""
+
+## V0.12 travel(n)：选关出发，回满生命/魔力、清空冷却与本关击杀数，并立刻刷第一组怪
+func travel(n: int) -> bool:
+	if n < 1 or n > MAX_STAGE:
+		return false
+	stage = n
+	group_index = 0
+	stage_kills = 0
+	cleared = false
+	paused = false
+	hp = float(stats["max_hp"])
+	mp = float(stats["max_mp"])
+	player_cd = 0.0
+	hp_potion_cd = 0.0
+	mp_potion_cd = 0.0
+	spawn_timer = 0.0
+	for id in skill_cd.keys():
+		skill_cd[id] = 0.0
+	enemies = []
+	target_uid = 0
+	_acc = 0.0
+	_spawn_group()
+	stage_traveled.emit(n)
+	state_changed.emit()
+	return true
+
 func _spawn_group() -> void:
 	if paused or cleared:
 		return
@@ -581,12 +910,20 @@ func _new_enemy(id: String) -> Dictionary:
 	elif etype == "summon":
 		small = 1.08
 	var e_hp: float = float(round(float(row.get("hp", 155)) * small))
+	# 参考 waves.json 导出时去掉了模板的 touchDmg / attackDmg 数值标记；按 V0.12 模板规则补回：
+	# contact 与 summon 只有接触伤害；melee / ranged / buff / minion / boss 接触与主动攻击都有
+	var has_touch: bool = true
+	var has_attack: bool = etype != "contact" and etype != "summon"
+	if tmpl.has("touchDmg"):
+		has_touch = float(tmpl.get("touchDmg", 0.0)) > 0.0
+	if tmpl.has("attackDmg"):
+		has_attack = float(tmpl.get("attackDmg", 0.0)) > 0.0
 	var atk_dmg := 0.0
-	if float(tmpl.get("attackDmg", 0.0)) > 0.0:
+	if has_attack:
 		atk_dmg = float(row.get("hit", 0)) * (0.65 if etype == "buff" else 1.0)
 		atk_dmg = round(atk_dmg)
 	var touch_dmg := 0.0
-	if float(tmpl.get("touchDmg", 0.0)) > 0.0:
+	if has_touch:
 		touch_dmg = float(row.get("touch", 0))
 	var atk_interval: float = float(tmpl.get("attackInterval", 99.0))
 	_uid_counter += 1
@@ -640,21 +977,36 @@ func _target_enemy() -> Dictionary:
 			return e
 	return {}
 
+## V0.12 playerStrike：物理/无属性走 80/(防+80) 减伤；带元素走元素倍率（弱 ×1.5 / 抗 ×0.5）；
+## 可暴击；skill_id 为空表示普攻（发 player_hit），否则发 skill_cast 供界面区分飘字
+func _strike(e: Dictionary, base: float, element: String, can_crit: bool, skill_id: String = "") -> int:
+	if not bool(e.get("alive", false)) or float(e.get("hp", 0.0)) <= 0.0:
+		return 0
+	var crit: bool = can_crit and _rng.randf() < float(stats["crit_rate"])
+	var e_def: float = float(e.get("def", 0.0))
+	var factor: float = (0.95 + _rng.randf() * 0.1) * (float(stats["crit_dmg"]) if crit else 1.0)
+	var eid: String = str(e.get("id", ""))
+	var main: float = 80.0 / (e_def + 80.0)
+	if element != "":
+		main = _element_multiplier(eid, element)
+	var dmg: int = max(1, int(floor(base * main * factor)))
+	e["hp"] = float(e.get("hp", 0.0)) - float(dmg)
+	if skill_id == "":
+		player_hit.emit(int(e["uid"]), dmg, crit)
+	else:
+		var el: String = element if ELEMENTS.has(element) else ""
+		var k: float = _element_multiplier(eid, el) if el != "" else 1.0
+		skill_cast.emit(skill_id, int(e["uid"]), dmg, crit, el, k)
+	if float(e.get("hp", 0.0)) <= 0.0:
+		_kill_enemy(e)
+	return dmg
+
 func _player_attack() -> void:
 	var e: Dictionary = _target_enemy()
 	if e.is_empty():
 		return
-	var crit: bool = _rng.randf() < float(stats["crit_rate"])
-	var e_def: float = float(e.get("def", 0.0))
-	var factor: float = (0.95 + _rng.randf() * 0.1) * (float(stats["crit_dmg"]) if crit else 1.0)
-	var ratio: float = 80.0 / (e_def + 80.0)
-	if str(stats["weapon_mode"]) == "magic":
-		ratio = _element_multiplier(str(e.get("id", "")), "magic")
-	var dmg: int = max(1, int(floor(float(stats["attack"]) * ratio * factor)))
-	e["hp"] = float(e.get("hp", 0.0)) - float(dmg)
-	player_hit.emit(int(e["uid"]), dmg, crit)
-	if float(e.get("hp", 0.0)) <= 0.0:
-		_kill_enemy(e)
+	var el: String = "magic" if str(stats["weapon_mode"]) == "magic" else ""
+	_strike(e, float(stats["attack"]), el, true)
 
 func _element_multiplier(id: String, element: String) -> float:
 	var aff: Array = affinities.get(id, [])
@@ -710,6 +1062,8 @@ func _kill_enemy(e: Dictionary) -> void:
 	enemy_died.emit(int(e["uid"]), gold_gain, xp_gain)
 	add_xp(xp_gain)
 	_maybe_drop_gear(e)
+	var row: Dictionary = stages[clampi(stage - 1, 0, maxi(0, stages.size() - 1))]
+	_scroll_award(float(row.get("scroll", 0.0)))
 	var kept: Array = []
 	for x in enemies:
 		if bool(x.get("alive", false)):
@@ -807,7 +1161,7 @@ func _player_death() -> void:
 	spawn_timer = SPAWN_DELAY_AFTER_DEATH
 	player_died.emit(stage)
 
-# ---------- 存档（版本 2：装备 + 背包 + 加点；兼容版本 1） ----------
+# ---------- 存档（版本 3：装备 + 背包 + 加点 + 卷轴/保底 + 已学技能；兼容版本 1 / 2） ----------
 
 func to_save() -> Dictionary:
 	return {
@@ -834,27 +1188,58 @@ func to_save() -> Dictionary:
 		"reallocated": reallocated,
 		"equipment": equipment,
 		"bag": bag,
+		"scrolls": _scrolls_copy(),
+		"scroll_dry": scroll_dry,
+		"skill_levels": skill_levels,
 		"saved_at": int(Time.get_unix_time_from_system()),
 	}
 
+## 第 4 周：先写 .tmp 并读回校验，再把旧档改名为 .bak、把 .tmp 换到正式位置，防止写一半损坏存档
 func save_game() -> bool:
 	if not auto_save:
 		return false
-	var f := FileAccess.open(SAVE_PATH, FileAccess.WRITE)
+	var tmp_path: String = save_path + ".tmp"
+	var f := FileAccess.open(tmp_path, FileAccess.WRITE)
 	if f == null:
 		return false
 	f.store_string(JSON.stringify(to_save(), "  "))
 	f.close()
-	return true
-
-func load_game() -> bool:
-	if not FileAccess.file_exists(SAVE_PATH):
+	var back = JSON.parse_string(FileAccess.get_file_as_string(tmp_path))
+	if typeof(back) != TYPE_DICTIONARY or int(back.get("version", 0)) != SAVE_VERSION:
 		return false
-	var d = JSON.parse_string(FileAccess.get_file_as_string(SAVE_PATH))
+	var dir := DirAccess.open("user://")
+	if dir == null:
+		return false
+	var main_name: String = save_path.get_file()
+	var tmp_name: String = main_name + ".tmp"
+	var bak_name: String = main_name + ".bak"
+	if FileAccess.file_exists(save_path):
+		if FileAccess.file_exists(save_path + ".bak"):
+			dir.remove(bak_name)
+		if dir.rename(main_name, bak_name) != OK:
+			return false
+	return dir.rename(tmp_name, main_name) == OK
+
+func _read_save(path: String) -> Dictionary:
+	if not FileAccess.file_exists(path):
+		return {}
+	var txt: String = FileAccess.get_file_as_string(path)
+	if txt == "":
+		return {}
+	var d = JSON.parse_string(txt)
 	if typeof(d) != TYPE_DICTIONARY:
+		return {}
+	return d
+
+## 第 4 周：兼容 v1 / v2 / v3；正式档读不出来时自动回退到 .bak 备份
+func load_game() -> bool:
+	var d: Dictionary = _read_save(save_path)
+	if d.is_empty():
+		d = _read_save(save_path + ".bak")
+	if d.is_empty():
 		return false
 	var ver: int = int(d.get("version", 0))
-	if ver != 1 and ver != SAVE_VERSION:
+	if ver < 1 or ver > SAVE_VERSION:
 		return false
 	_init_refs()
 	level = int(d.get("level", 1))
@@ -898,6 +1283,21 @@ func load_game() -> bool:
 					bag.append(_norm_gear(item))
 	else:
 		_init_starter_gear()
+	_init_scrolls()
+	skill_levels = {}
+	skill_cd = {}
+	if ver >= 3:
+		var sc = d.get("scrolls", {})
+		if typeof(sc) == TYPE_DICTIONARY:
+			_load_scrolls(sc)
+		scroll_dry = maxi(0, int(d.get("scroll_dry", 0)))
+		var sl = d.get("skill_levels", {})
+		if typeof(sl) == TYPE_DICTIONARY:
+			for id in SKILL_ORDER:
+				var lv: int = int(sl.get(id, 0))
+				if lv > 0:
+					skill_levels[id] = lv
+					skill_cd[id] = 0.0
 	test_force_staff_drop = false
 	test_drop_once = false
 	_recalc_stats()

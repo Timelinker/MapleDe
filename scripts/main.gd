@@ -1,19 +1,21 @@
 extends Control
-## 《星辉冒险》第 2 周原型：村外草坡（单/双怪、反击、药水、升级、通关、首通、最小存档）
-## 战斗规则在 scripts/core/battle_sim.gd；本脚本只负责显示、动画与按键。
+## 《星辉冒险》第 4 周原型：卷轴强化 / 第二关静谧森林（哥布林素材+弱点抗性）/ 火球术 / 选关与循环
+## 战斗规则在 scripts/core/battle_sim.gd；本脚本只负责显示、动画、面板与按键。
 
 const SCREEN := Vector2(480, 854)
 const BattleSim = preload("res://scripts/core/battle_sim.gd")
 const Bar = preload("res://scripts/ui/mini_bar.gd")
 const FRAME_DIR := "res://assets/char/moonrabbit/frames/"
-const SLIME_DIR := "res://assets/mobs/slime/"
+const MOB_DIR := "res://assets/mobs/"
+const MOB_KINDS := ["slime", "goblin"]
 const PLAYER_POS := Vector2(24, 280)
 const GROUND_Y := 470.0
 const ENEMY_Y := 374.0
 const ENEMY_X := [336.0, 232.0, 140.0]
 const ATTACK_ANIM_TIME := 0.86
-const SLIME_HIT_FRAME := 0.1
-const SLIME_DEATH_FRAME := 0.09
+const MOB_HIT_FRAME := 0.1
+const MOB_DEATH_FRAME := 0.09
+const MOB_IDLE_FRAME := 1.0 / 6.0
 const NOTICE_TIME := 2.6
 const RARITY_BG := {"gray": "#d9d2c7", "white": "#fff6e0", "blue": "#bfe0ff", "orange": "#ffd39a", "red": "#ffb0b0"}
 const RARITY_TXT := {"gray": "#5c5044", "white": "#312d48", "blue": "#1c4f8a", "orange": "#8a4a10", "red": "#9b1c3c"}
@@ -28,9 +30,11 @@ class EnemyView:
 	var index := 0
 	var sprite: TextureRect
 	var name_label: Label
+	var hp_label: Label
 	var bar
 	var mark: Label
 	var uid := 0
+	var kind := "slime"
 	var anim := "idle"
 	var t := 0.0
 	var i := 0
@@ -57,9 +61,8 @@ var _pause_overlay: Control
 var _views: Array = []
 var _idle_frames: Array = []
 var _attack_frames: Array = []
-var _slime_idle: Array = []
-var _slime_hit: Array = []
-var _slime_death: Array = []
+## 怪物帧：kind -> {"idle": [...], "hit": [...], "death": [...]}
+var _mob_frames: Dictionary = {}
 var _player_anim := "idle"
 var _player_t := 0.0
 var _player_i := 0
@@ -69,6 +72,7 @@ var _panel_root: Control
 var _panel_content: Control
 var _panel_title: Label
 var _panel_msg: Label
+var _tab_map_btn: Button
 var _tab_char_btn: Button
 var _tab_gear_btn: Button
 var _panel_tab := "gear"
@@ -76,6 +80,7 @@ var _panel_open := false
 var _prev_paused := false
 var _sel_gear_id := ""
 var _bag_page := 0
+var _map_sel := 1
 
 func _ready() -> void:
 	set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -96,6 +101,9 @@ func _ready() -> void:
 	_sim.potion_used.connect(_on_potion_used)
 	_sim.gear_dropped.connect(_on_gear_dropped)
 	_sim.gear_auto_sold.connect(_on_gear_auto_sold)
+	_sim.gear_enhanced.connect(_on_gear_enhanced)
+	_sim.scroll_dropped.connect(_on_scroll_dropped)
+	_sim.skill_cast.connect(_on_skill_cast)
 	add_child(_sim)
 	_refresh()
 
@@ -166,7 +174,7 @@ func _build_ui() -> void:
 	add_child(_combat_label)
 	_notice_label = _label("", Vector2(24, 680), 10, "#d63f7a")
 	add_child(_notice_label)
-	add_child(_label("空格 暂停 · R 重开 · L 循环 · H 药水 · T 测试掉法杖 · B 背包 · C 角色", Vector2(24, 814), 8, "#6b5b49"))
+	add_child(_label("空格 暂停 · R 重开 · L 循环 · M 选关 · H 药水 · T 测试掉法杖 · B 背包 · C 角色", Vector2(18, 814), 8, "#6b5b49"))
 
 	_float_root = Control.new()
 	_float_root.position = Vector2.ZERO
@@ -197,7 +205,7 @@ func _make_enemy_view(i: int) -> EnemyView:
 	v.mark = _label("▼", Vector2(x + 40.0, ENEMY_Y - 50.0), 10, "#ffda8a")
 	v.mark.visible = false
 	add_child(v.mark)
-	v.name_label = _label("", Vector2(x, ENEMY_Y - 36.0), 9, "#6b5b49")
+	v.name_label = _label("", Vector2(x, ENEMY_Y - 36.0), 8, "#6b5b49")
 	v.name_label.visible = false
 	add_child(v.name_label)
 	v.bar = Bar.new()
@@ -206,6 +214,12 @@ func _make_enemy_view(i: int) -> EnemyView:
 	v.bar.fill_color = Color.html("#ff6b6b")
 	v.bar.visible = false
 	add_child(v.bar)
+	v.hp_label = _label("", Vector2(x, ENEMY_Y - 20.0), 7, "#ffffff")
+	v.hp_label.size = Vector2(96, 10)
+	v.hp_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	v.hp_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	v.hp_label.visible = false
+	add_child(v.hp_label)
 	v.sprite = TextureRect.new()
 	v.sprite.position = Vector2(x, ENEMY_Y)
 	v.sprite.size = Vector2(96, 96)
@@ -244,7 +258,11 @@ func _refresh() -> void:
 	_mp_label.text = "魔力 %d / %d" % [int(_sim.mp), int(st["max_mp"])]
 	_stat_label.text = "攻击 %.1f · 攻速 %.2fs · 暴击 %.1f%%（×%.2f）" % [float(st["attack"]), float(st["attack_interval"]), float(st["crit_rate"]) * 100.0, float(st["crit_dmg"])]
 	_stat2_label.text = "防御 %.0f · 魔防 %.0f · 生命上限 %d · 魔力上限 %d" % [float(st["defense"]), float(st["magic_defense"]), int(st["max_hp"]), int(st["max_mp"])]
-	_combat_label.text = "击杀 %d · 金币 %d · 倒下 %d" % [int(_sim.total_kills), int(_sim.gold), int(_sim.deaths)]
+	var skill_txt := ""
+	if int(_sim.skill_levels.get("fireball", 0)) > 0:
+		var cd: float = float(_sim.skill_cd.get("fireball", 0.0))
+		skill_txt = " · 火球 %s" % ("就绪" if cd <= 0.0 else "%.1fs" % cd)
+	_combat_label.text = "击杀 %d · 金币 %d · 倒下 %d%s" % [int(_sim.total_kills), int(_sim.gold), int(_sim.deaths), skill_txt]
 
 # ---------- 敌人视图同步 ----------
 
@@ -260,6 +278,13 @@ func _free_view():
 			return v
 	return null
 
+## 取某种怪物的三组帧；没有对应素材时退回史莱姆
+func _frames(kind: String) -> Dictionary:
+	var f = _mob_frames.get(kind, _mob_frames.get("slime", {}))
+	if typeof(f) == TYPE_DICTIONARY:
+		return f
+	return {"idle": [], "hit": [], "death": []}
+
 func _sync_enemies() -> void:
 	if _sim == null:
 		return
@@ -271,16 +296,22 @@ func _sync_enemies() -> void:
 		if _view_of(uid) == null:
 			var free = _free_view()
 			if free != null:
+				var ne: Dictionary = active[uid]
+				var nkind: String = str(ne.get("id", "slime"))
+				if not _mob_frames.has(nkind):
+					nkind = "slime"
 				free.uid = uid
+				free.kind = nkind
 				free.anim = "idle"
 				free.t = 0.0
 				free.i = 0
 				free.sprite.visible = true
-				_set_frame(free.sprite, _slime_idle, 0)
+				_set_frame(free.sprite, _frames(nkind)["idle"], 0)
 	for v in _views:
 		if v.uid == 0:
 			v.sprite.visible = false
 			v.name_label.visible = false
+			v.hp_label.visible = false
 			v.bar.visible = false
 			v.mark.visible = false
 			continue
@@ -288,8 +319,14 @@ func _sync_enemies() -> void:
 			var e: Dictionary = active[v.uid]
 			v.sprite.visible = true
 			v.name_label.visible = true
+			v.hp_label.visible = true
 			v.bar.visible = true
-			v.name_label.text = "%s %d/%d" % [str(e.get("name", "")), int(ceil(float(e.get("hp", 0.0)))), int(e.get("max_hp", 1))]
+			var aff: String = _sim.affinity_text(str(e.get("id", "")))
+			var nm_txt: String = str(e.get("name", ""))
+			if aff != "":
+				nm_txt = "%s %s" % [nm_txt, aff]
+			v.name_label.text = nm_txt
+			v.hp_label.text = "%d/%d" % [int(ceil(float(e.get("hp", 0.0)))), int(e.get("max_hp", 1))]
 			v.bar.set_ratio(clampf(float(e.get("hp", 0.0)) / maxf(1.0, float(e.get("max_hp", 1.0))), 0.0, 1.0))
 			var is_target: bool = int(e["uid"]) == int(_sim.target_uid)
 			v.mark.visible = is_target
@@ -299,39 +336,44 @@ func _sync_enemies() -> void:
 				v.anim = "death"
 				v.t = 0.0
 				v.i = 0
-				_set_frame(v.sprite, _slime_death, 0)
+				_set_frame(v.sprite, _frames(v.kind)["death"], 0)
 			v.name_label.visible = false
+			v.hp_label.visible = false
 			v.bar.visible = false
 			v.mark.visible = false
 
 func _update_enemy_anim(v: EnemyView, delta: float) -> void:
 	if v.uid == 0 or v.anim == "dead":
 		return
+	var fr: Dictionary = _frames(v.kind)
+	var idle_frames: Array = fr.get("idle", [])
+	var hit_frames: Array = fr.get("hit", [])
+	var death_frames: Array = fr.get("death", [])
 	v.t += delta
 	if v.anim == "death":
-		if v.t >= SLIME_DEATH_FRAME:
-			v.t -= SLIME_DEATH_FRAME
+		if v.t >= MOB_DEATH_FRAME:
+			v.t -= MOB_DEATH_FRAME
 			v.i += 1
-			if v.i >= _slime_death.size():
+			if v.i >= death_frames.size():
 				v.anim = "dead"
 				v.sprite.visible = false
 				v.uid = 0
 			else:
-				_set_frame(v.sprite, _slime_death, v.i)
+				_set_frame(v.sprite, death_frames, v.i)
 	elif v.anim == "hit":
-		if v.t >= SLIME_HIT_FRAME:
-			v.t -= SLIME_HIT_FRAME
+		if v.t >= MOB_HIT_FRAME:
+			v.t -= MOB_HIT_FRAME
 			v.i += 1
-			if v.i >= _slime_hit.size():
+			if v.i >= hit_frames.size():
 				v.anim = "idle"
 				v.i = 0
 			else:
-				_set_frame(v.sprite, _slime_hit, v.i)
+				_set_frame(v.sprite, hit_frames, v.i)
 	else:
-		if v.t >= 1.0 / 6.0:
-			v.t -= 1.0 / 6.0
-			v.i = (v.i + 1) % max(1, _slime_idle.size())
-			_set_frame(v.sprite, _slime_idle, v.i)
+		if v.t >= MOB_IDLE_FRAME:
+			v.t -= MOB_IDLE_FRAME
+			v.i = (v.i + 1) % max(1, idle_frames.size())
+			_set_frame(v.sprite, idle_frames, v.i)
 
 # ---------- 玩家动画 ----------
 
@@ -413,7 +455,7 @@ func _on_player_hit(uid: int, dmg: int, crit: bool) -> void:
 			v.anim = "hit"
 			v.t = 0.0
 			v.i = 0
-			_set_frame(v.sprite, _slime_hit, 0)
+			_set_frame(v.sprite, _frames(v.kind)["hit"], 0)
 	var tx: float = ex + 48.0 + _rng.randf_range(-18.0, 18.0)
 	if crit:
 		_spawn_float("暴击 %d" % dmg, Vector2(tx - 18.0, ENEMY_Y - 10.0), Color.html("#ffcf48"), true)
@@ -432,7 +474,7 @@ func _on_enemy_died(uid: int, gold_gain: int, _xp_gain: int) -> void:
 		v.anim = "death"
 		v.t = 0.0
 		v.i = 0
-		_set_frame(v.sprite, _slime_death, 0)
+		_set_frame(v.sprite, _frames(v.kind)["death"], 0)
 	_spawn_float("+%d 金币" % gold_gain, Vector2(ex + 22.0, ENEMY_Y - 28.0), Color.html("#ffe08a"), true)
 
 func _on_player_died(new_stage: int) -> void:
@@ -468,6 +510,51 @@ func _on_gear_dropped(g: Dictionary) -> void:
 func _on_gear_auto_sold(g: Dictionary, price: int) -> void:
 	_show_notice("包裹已满，自动出售 %s（+%d 金币）" % [str(g.get("name", "")), price])
 
+func _on_gear_enhanced(g: Dictionary, _tier: String, success: bool, bonus: int) -> void:
+	if success:
+		_show_notice("强化成功：%s %s +%d" % [str(g.get("name", "")), str(BattleSim.ATTR_NAMES.get(str(g.get("main_stat", "")), "")), bonus])
+	else:
+		_show_notice("强化失败：%s 次数与卷轴已消耗" % str(g.get("name", "")))
+
+func _on_scroll_dropped(stat: String, tier: String) -> void:
+	var txt: String = "掉落 %s%s强化卷轴" % [str(BattleSim.ATTR_NAMES.get(stat, stat)), str(BattleSim.SCROLL_NAMES.get(tier, tier))]
+	_show_notice(txt)
+	_spawn_float(txt, Vector2(176, ENEMY_Y - 70.0), Color.html("#c68cff"), true)
+
+## 第 4 周：火球术命中。飘字按 V0.12：弱 ×1.5 用亮黄、抗 ×0.5 用冰蓝、暴击用橙黄，并标出元素与弱/抗
+func _on_skill_cast(skill_id: String, uid: int, dmg: int, crit: bool, element: String, elem_mult: float) -> void:
+	_player_anim = "attack"
+	_player_t = 0.0
+	_player_i = 0
+	_set_frame(_player, _attack_frames, 0)
+	var v = _view_of(uid)
+	var ex: float = ENEMY_X[0]
+	if v != null:
+		ex = float(ENEMY_X[clampi(v.index, 0, 2)])
+		if v.anim != "death":
+			v.anim = "hit"
+			v.t = 0.0
+			v.i = 0
+			_set_frame(v.sprite, _frames(v.kind)["hit"], 0)
+	var el_name: String = str(BattleSim.ELEMENTS.get(element, ""))
+	var tag := ""
+	if el_name != "":
+		var weak: String = "弱" if elem_mult > 1.0 else ("抗" if elem_mult < 1.0 else "")
+		tag = " " + weak + el_name
+	var text: String = ("暴击 " if crit else "") + str(dmg) + tag
+	var col := "#fff2b0"
+	if elem_mult > 1.0:
+		col = "#fff26e"
+	elif elem_mult < 1.0:
+		col = "#9ed3ff"
+	elif crit:
+		col = "#ffcf48"
+	var tx: float = ex + 48.0 + _rng.randf_range(-18.0, 18.0)
+	_spawn_float(text, Vector2(tx - 18.0, ENEMY_Y - 10.0), Color.html(col), true)
+	var sk_name: String = str(BattleSim.SKILLS.get(skill_id, {}).get("name", skill_id))
+	var cast_txt: String = sk_name if el_name == "" else "%s·%s" % [sk_name, el_name]
+	_spawn_float(cast_txt, Vector2(PLAYER_POS.x + 84.0, PLAYER_POS.y + 24.0), Color.html("#fff38a"), true)
+
 # ---------- 输入 ----------
 
 func _unhandled_key_input(event: InputEvent) -> void:
@@ -497,9 +584,16 @@ func _unhandled_key_input(event: InputEvent) -> void:
 			_show_notice("测试开关：下一只怪必掉一把更好的同类法杖")
 			if _panel_open:
 				_panel_message("测试开关：下一只怪必掉一把更好的同类法杖")
+		KEY_M:
+			if _panel_open and _panel_tab == "map":
+				_close_panel()
+			else:
+				_open_panel("map")
 		KEY_L:
 			_sim.loop = not _sim.loop
 			_show_notice("循环本关 开" if _sim.loop else "自动推进 开")
+			if _panel_open and _panel_tab == "map":
+				_rebuild_panel()
 			_refresh()
 		KEY_H:
 			# 仅测试用：把生命压到 30%、魔力压到 20%，验证自动药水触发与扣费
@@ -519,6 +613,7 @@ func _reset_views() -> void:
 	_pause_overlay.visible = false
 	_sel_gear_id = ""
 	_bag_page = 0
+	_map_sel = int(_sim.stage)
 	if _panel_open:
 		_panel_open = false
 		_panel_root.visible = false
@@ -529,11 +624,13 @@ func _reset_views() -> void:
 	_set_frame(_player, _idle_frames, 0)
 	for v in _views:
 		v.uid = 0
+		v.kind = "slime"
 		v.anim = "idle"
 		v.t = 0.0
 		v.i = 0
 		v.sprite.visible = false
 		v.name_label.visible = false
+		v.hp_label.visible = false
 		v.bar.visible = false
 		v.mark.visible = false
 	_refresh()
@@ -556,8 +653,10 @@ func _build_panel() -> void:
 	_panel_root.add_child(_rect(Vector2.ZERO, Vector2(480, 46), "#312d48"))
 	_panel_title = _label("", Vector2(14, 10), 14, "#ffda8a")
 	_panel_root.add_child(_panel_title)
-	_tab_char_btn = _make_button("角色", Vector2(276, 8), Vector2(84, 30), _on_tab_pressed.bind("char"), "#4a4266", "#fff1cf", 10)
-	_tab_gear_btn = _make_button("装备背包", Vector2(366, 8), Vector2(100, 30), _on_tab_pressed.bind("gear"), "#4a4266", "#fff1cf", 10)
+	_tab_map_btn = _make_button("地图", Vector2(188, 8), Vector2(80, 30), _on_tab_pressed.bind("map"), "#4a4266", "#fff1cf", 10)
+	_tab_char_btn = _make_button("角色", Vector2(272, 8), Vector2(84, 30), _on_tab_pressed.bind("char"), "#4a4266", "#fff1cf", 10)
+	_tab_gear_btn = _make_button("装备背包", Vector2(360, 8), Vector2(104, 30), _on_tab_pressed.bind("gear"), "#4a4266", "#fff1cf", 10)
+	_panel_root.add_child(_tab_map_btn)
 	_panel_root.add_child(_tab_char_btn)
 	_panel_root.add_child(_tab_gear_btn)
 	_panel_content = Control.new()
@@ -568,13 +667,15 @@ func _build_panel() -> void:
 	_panel_msg = _label("", Vector2(14, 792), 9, "#d63f7a")
 	_panel_msg.size = Vector2(452, 20)
 	_panel_root.add_child(_panel_msg)
-	_panel_root.add_child(_label("B 装备背包 · C 角色加点 · T 测试掉法杖 · Esc 关闭", Vector2(14, 822), 8, "#6b5b49"))
+	_panel_root.add_child(_label("B 装备背包 · C 角色加点 · M 选关 · T 测试掉法杖 · Esc 关闭", Vector2(14, 822), 8, "#6b5b49"))
 
 func _open_panel(tab: String) -> void:
 	if not _panel_open:
 		_prev_paused = _sim.paused
 	_panel_open = true
 	_panel_tab = tab
+	if tab == "map":
+		_map_sel = int(_sim.stage)
 	if not _sim.paused:
 		_sim.set_paused(true)
 	_pause_overlay.visible = false
@@ -643,14 +744,22 @@ func _on_tab_pressed(tab: String) -> void:
 func _rebuild_panel() -> void:
 	if not _panel_open:
 		return
-	_panel_title.text = "角色与加点" if _panel_tab == "char" else "装备与背包"
+	if _panel_tab == "map":
+		_panel_title.text = "选择区域"
+	elif _panel_tab == "char":
+		_panel_title.text = "角色与加点"
+	else:
+		_panel_title.text = "装备与背包"
+	_style_tab(_tab_map_btn, _panel_tab == "map")
 	_style_tab(_tab_char_btn, _panel_tab == "char")
 	_style_tab(_tab_gear_btn, _panel_tab == "gear")
 	_clear_children(_panel_content)
 	if _panel_tab == "gear":
 		_build_gear_tab()
-	else:
+	elif _panel_tab == "char":
 		_build_char_tab()
+	else:
+		_build_map_tab()
 
 func _style_tab(btn: Button, active: bool) -> void:
 	var bg: String = "#ffe08a" if active else "#4a4266"
@@ -711,38 +820,55 @@ func _build_gear_tab() -> void:
 			var empty_btn := _make_button("空", pos, Vector2(88, 66), Callable(), "#e9e0d0", "#a89c8c", 8)
 			empty_btn.disabled = true
 			c.add_child(empty_btn)
-	c.add_child(_panel_box(Vector2(10, 444), Vector2(460, 178)))
+	c.add_child(_panel_box(Vector2(10, 438), Vector2(460, 208)))
 	_build_gear_detail(c)
-	c.add_child(_label("不自动换装。包裹满 40 件时，新掉落自动出售；外观不受影响。", Vector2(12, 632), 8, "#6b5b49"))
+	c.add_child(_label("不自动换装。强化只作用于选中那件（失败也消耗次数与卷轴）；包裹满 40 件时新掉落自动出售。", Vector2(12, 654), 8, "#6b5b49"))
 
 func _build_gear_detail(c: Control) -> void:
 	var g: Dictionary = _find_gear(_sel_gear_id)
 	if g.is_empty():
-		c.add_child(_label("点选一件装备，查看属性与操作", Vector2(22, 520), 9, "#8a7c6a"))
+		c.add_child(_label("点选一件装备，查看属性与操作；强化在下方选卷轴", Vector2(22, 520), 9, "#8a7c6a"))
 		return
 	var slot: String = str(g.get("slot", ""))
 	var r: String = _sim.rarity(g)
 	var equipped: bool = _equipped_slot_of(_sel_gear_id) != ""
-	c.add_child(_label("%s · %s · 装等 %d" % [str(g.get("name", "")), str(BattleSim.RARITY_NAMES.get(r, r)), int(g.get("ilvl", 1))], Vector2(22, 452), 11, str(RARITY_TXT.get(r, "#312d48"))))
+	var gid: String = str(g.get("id", ""))
 	var ms: String = str(g.get("main_stat", "str"))
 	var ss: String = str(g.get("sub_stat", "luk"))
-	c.add_child(_label("%s +%d · %s +%d · 攻%d 防%d" % [str(BattleSim.ATTR_NAMES.get(ms, ms)), int(g.get("main", 0)), str(BattleSim.ATTR_NAMES.get(ss, ss)), int(g.get("sub", 0)), int(g.get("atk", 0)), int(g.get("def", 0))], Vector2(22, 474), 9, "#443644"))
-	c.add_child(_label("HP+%d · MP+%d · 强化次数 %d/%d · %s" % [int(g.get("hp", 0)), int(g.get("mp", 0)), int(g.get("enhance_used", 0)), int(g.get("max_enhance", 0)), str(BattleSim.SLOT_NAMES.get(slot, slot))], Vector2(22, 492), 9, "#443644"))
+	c.add_child(_label("%s · %s · 装等 %d" % [str(g.get("name", "")), str(BattleSim.RARITY_NAMES.get(r, r)), int(g.get("ilvl", 1))], Vector2(22, 444), 11, str(RARITY_TXT.get(r, "#312d48"))))
+	c.add_child(_label("%s +%d · %s +%d · 攻%d 防%d · HP+%d MP+%d" % [str(BattleSim.ATTR_NAMES.get(ms, ms)), int(g.get("main", 0)), str(BattleSim.ATTR_NAMES.get(ss, ss)), int(g.get("sub", 0)), int(g.get("atk", 0)), int(g.get("def", 0)), int(g.get("hp", 0)), int(g.get("mp", 0))], Vector2(22, 464), 9, "#443644"))
+	var line2: String = "强化 %d/%d · %s" % [int(g.get("enhance_used", 0)), int(g.get("max_enhance", 0)), str(BattleSim.SLOT_NAMES.get(slot, slot))]
 	if slot == "weapon":
 		var wt: String = str(g.get("weapon_type", "staff"))
 		var wcfg: Dictionary = _sim.weapons_cfg.get(wt, {})
 		var wstat: String = str(wcfg.get("stat", "int"))
-		c.add_child(_label("武器：%s · %s加成 · %.2f秒/击" % [str(wcfg.get("name", wt)), str(BattleSim.ATTR_NAMES.get(wstat, wstat)), float(wcfg.get("speed", 1.0))], Vector2(22, 510), 9, "#443644"))
+		line2 = "强化 %d/%d · %s · %s加成 %.2f秒/击" % [int(g.get("enhance_used", 0)), int(g.get("max_enhance", 0)), str(wcfg.get("name", wt)), str(BattleSim.ATTR_NAMES.get(wstat, wstat)), float(wcfg.get("speed", 1.0))]
+	c.add_child(_label(line2, Vector2(22, 482), 9, "#443644"))
+	var fee: int = _sim.enhance_fee(g)
+	c.add_child(_label("强化主属性 %s +%d → 选卷轴：+2(必成) / +4(60%%) / +20(10%%) · 本次费用 %dG" % [str(BattleSim.ATTR_NAMES.get(ms, ms)), int(g.get("main", 0)), fee], Vector2(22, 502), 8, "#443644"))
+	for i in range(BattleSim.SCROLL_TIERS.size()):
+		var tier: String = str(BattleSim.SCROLL_TIERS[i])
+		var stock: int = _sim.scroll_count(tier, ms)
+		var bonus: int = int(BattleSim.SCROLL_BONUS[tier])
+		var chance: float = float(BattleSim.SCROLL_CHANCE[tier])
+		var txt: String = "%s卷×%d %s+%d" % [str(BattleSim.SCROLL_NAMES[tier]), stock, ("必成" if chance >= 1.0 else "%.0f%%" % (chance * 100.0)), bonus]
+		var reason: String = _sim.enhance_block_reason(g, tier)
+		var btn := _make_button(txt, Vector2(20 + i * 148, 522), Vector2(142, 36), _on_enhance_pressed.bind(gid, tier), "#ffe08a" if reason == "" else "#e9e0d0", "#312d48" if reason == "" else "#a89c8c", 9, "#d63f7a" if reason == "" else "#cfc3b0")
+		btn.disabled = reason != ""
+		c.add_child(btn)
+		if reason != "":
+			c.add_child(_label(reason, Vector2(20 + i * 148, 560), 8, "#d63f7a"))
 	if equipped:
-		c.add_child(_label("已穿戴", Vector2(22, 570), 10, "#3a8a5c"))
+		c.add_child(_label("已穿戴 · 强化成功会立刻提升面板属性（生命/魔力按上限提高，当前值不变）", Vector2(22, 586), 8, "#3a8a5c"))
 		return
 	var old = _sim.equipment.get(slot)
+	var cy: float = 578.0
 	if typeof(old) == TYPE_DICTIONARY:
 		var od: Dictionary = old
-		c.add_child(_label("当前穿戴：%s · %s +%d · 攻%d 防%d" % [str(od.get("name", "")), str(BattleSim.ATTR_NAMES.get(str(od.get("main_stat", "str")), "")), int(od.get("main", 0)), int(od.get("atk", 0)), int(od.get("def", 0))], Vector2(22, 532), 8, "#6b5b49"))
-	var gid: String = str(g.get("id", ""))
-	c.add_child(_make_button("穿戴", Vector2(22, 566), Vector2(120, 40), _on_equip_pressed.bind(gid), "#ffe08a", "#312d48", 10))
-	c.add_child(_make_button("出售 %dG" % _sim.sell_price(g), Vector2(154, 566), Vector2(120, 40), _on_sell_pressed.bind(gid), "#fff8e8", "#d63f7a", 10))
+		c.add_child(_label("当前穿戴：%s · %s +%d · 攻%d 防%d" % [str(od.get("name", "")), str(BattleSim.ATTR_NAMES.get(str(od.get("main_stat", "str")), "")), int(od.get("main", 0)), int(od.get("atk", 0)), int(od.get("def", 0))], Vector2(22, cy), 8, "#6b5b49"))
+		cy += 20.0
+	c.add_child(_make_button("穿戴", Vector2(22, cy + 4.0), Vector2(120, 38), _on_equip_pressed.bind(gid), "#ffe08a", "#312d48", 10))
+	c.add_child(_make_button("出售 %dG" % _sim.sell_price(g), Vector2(154, cy + 4.0), Vector2(120, 38), _on_sell_pressed.bind(gid), "#fff8e8", "#d63f7a", 10))
 
 func _find_gear(id: String) -> Dictionary:
 	if id == "":
@@ -794,6 +920,22 @@ func _on_sell_pressed(id: String) -> void:
 		_panel_message("出售 %s，获得 %d 金币" % [gname, price])
 		_rebuild_panel()
 
+## 强化：资源不足直接返回且不扣任何东西；成功/失败都消耗次数与卷轴
+func _on_enhance_pressed(id: String, tier: String) -> void:
+	var res: Dictionary = _sim.enhance(id, tier)
+	if not bool(res.get("ok", false)):
+		_panel_message("未强化：%s（金币与卷轴都没扣）" % str(res.get("reason", "无法强化")))
+		return
+	var g: Dictionary = _find_gear(id)
+	var gname: String = str(g.get("name", "装备"))
+	var ms: String = str(g.get("main_stat", "str"))
+	var atr: String = str(BattleSim.ATTR_NAMES.get(ms, ms))
+	if bool(res.get("success", false)):
+		_panel_message("强化成功！%s %s +%d（- %dG，剩 %s卷×%d）" % [gname, atr, int(res.get("bonus", 0)), int(res.get("cost", 0)), str(BattleSim.SCROLL_NAMES.get(tier, tier)), _sim.scroll_count(tier, ms)])
+	else:
+		_panel_message("强化失败：%s 次数与卷轴已消耗（- %dG，剩 %s卷×%d，次数 %d/%d）" % [gname, int(res.get("cost", 0)), str(BattleSim.SCROLL_NAMES.get(tier, tier)), _sim.scroll_count(tier, ms), int(g.get("enhance_used", 0)), int(g.get("max_enhance", 0))])
+	_rebuild_panel()
+
 # ---------- 角色与加点页 ----------
 
 func _alloc_total() -> int:
@@ -829,6 +971,19 @@ func _build_char_tab() -> void:
 		add_btn.disabled = _sim.attr_points <= 0
 		c.add_child(add_btn)
 	c.add_child(_label("加点时 +5 生命 / +3 魔力（上限封顶）；重置返还的点再次分配不会重复回复。", Vector2(12, 466), 8, "#6b5b49"))
+	c.add_child(_panel_box(Vector2(10, 486), Vector2(460, 122)))
+	c.add_child(_label("主动技能 · 剩余天赋点 %d" % int(_sim.skill_points), Vector2(22, 494), 10, "#312d48"))
+	var fb: Dictionary = BattleSim.SKILLS.get("fireball", {})
+	var learned: bool = int(_sim.skill_levels.get("fireball", 0)) > 0
+	c.add_child(_label("火球术：火属性单体 · 法术强度×%.1f · %.0f 秒冷却 · 耗蓝 %d" % [float(fb.get("mult", 1.8)), float(fb.get("cd", 3.0)), int(fb.get("mp", 12))], Vector2(22, 516), 9, "#443644"))
+	c.add_child(_label("打史莱姆 ×1.5（弱火）· 打蘑菇哥布林 ×0.5（抗火）；按法术强度计算，可暴击。", Vector2(22, 534), 8, "#6b5b49"))
+	if learned:
+		c.add_child(_label("已学会 · 冷却结束自动对当前目标施放", Vector2(22, 570), 9, "#3a8a5c"))
+	else:
+		var learn_btn := _make_button("学习（1 天赋点）", Vector2(22, 558), Vector2(160, 36), _on_learn_skill_pressed.bind("fireball"), "#ffe08a", "#312d48", 10)
+		learn_btn.disabled = int(_sim.skill_points) < 1
+		c.add_child(learn_btn)
+		c.add_child(_label("花 1 点天赋点学会；不学也能正常游玩。", Vector2(192, 570), 8, "#6b5b49"))
 
 func _on_alloc_pressed(key: String) -> void:
 	if _sim.allocate(key):
@@ -843,6 +998,85 @@ func _on_refund_pressed() -> void:
 		_panel_message("没有可返还的属性点")
 	_rebuild_panel()
 
+func _on_learn_skill_pressed(id: String) -> void:
+	if _sim.learn_skill(id):
+		_panel_message("已学会火球术（消耗 1 天赋点，剩余 %d；冷却好了自动施放）" % int(_sim.skill_points))
+	else:
+		_panel_message("学习失败：天赋点不足，或已经学会")
+	_rebuild_panel()
+
+# ---------- 第 4 周：选关面板 ----------
+
+func _build_map_tab() -> void:
+	var c: Control = _panel_content
+	_map_sel = clampi(_map_sel, 1, BattleSim.MAX_STAGE)
+	c.add_child(_label("征服 %d / %d ｜ 当前：第 %d 关 %s" % [int(_sim.wins.size()), BattleSim.MAX_STAGE, int(_sim.stage), _sim.stage_name()], Vector2(12, 6), 9, "#312d48"))
+	for i in range(BattleSim.MAX_STAGE):
+		var n: int = i + 1
+		var row: Dictionary = _sim.stages[i] if i < _sim.stages.size() else {}
+		var is_boss: bool = _sim.stage_is_boss(n)
+		var mark := ""
+		if _sim.wins.has(n):
+			mark = " ✓"
+		elif is_boss:
+			mark = " 王"
+		var nm: String = str(row.get("name", "第 %d 关" % n))
+		var col: int = i % 2
+		var r: int = int(i / 2.0)
+		var pos := Vector2(10 + col * 232, 28 + r * 50)
+		var picked: bool = n == _map_sel
+		var bg: String = "#ffe08a" if picked else "#fff8e8"
+		var fg: String = "#312d48" if picked else "#5c5044"
+		c.add_child(_make_button("%02d %s%s" % [n, nm, mark], pos, Vector2(222, 46), _on_map_stage_pressed.bind(n), bg, fg, 10, "#d63f7a" if picked else "#b49a78", 2 if picked else 1))
+	var box_y: float = 286.0
+	c.add_child(_panel_box(Vector2(10, box_y), Vector2(460, 338)))
+	var sr: Dictionary = _sim.stages[_map_sel - 1] if _map_sel <= _sim.stages.size() else {}
+	var sname: String = str(sr.get("name", "?"))
+	var head: String = "第 %d 关 · %s" % [_map_sel, sname]
+	if _sim.stage_is_boss(_map_sel):
+		head += " · BOSS"
+	else:
+		head += " · 击败 %d 只" % int(sr.get("count", 12))
+	c.add_child(_label(head, Vector2(22, box_y + 10.0), 12, "#312d48"))
+	var lv: Array = sr.get("level", [1, 2])
+	c.add_child(_label("装备等级 %d – %d ｜ 每次击败 +%dG · +%d 经验" % [int(lv[0]), int(lv[1]), int(sr.get("gold", 0)), int(sr.get("xp", 0))], Vector2(22, box_y + 36.0), 9, "#443644"))
+	var cleared_n: bool = _sim.wins.has(_map_sel)
+	c.add_child(_label("首通奖励：+%d 金币 / +%d 经验（%s）" % [int(sr.get("firstGold", 0)), int(sr.get("firstXp", 0)), "已领取" if cleared_n else "未领取"], Vector2(22, box_y + 54.0), 9, "#443644"))
+	var rate_note: String = " ｜ 已通关再挑战按 25% 计" if cleared_n else ""
+	c.add_child(_label("装备掉率 %.1f%% · 卷轴基础掉率 %.0f%%%s" % [float(sr.get("gear", 0.0)) * 100.0, float(sr.get("scroll", 0.0)) * 100.0, rate_note], Vector2(22, box_y + 72.0), 9, "#443644"))
+	var fy: float = box_y + 96.0
+	for id in _sim.stage_foes(_map_sel):
+		var aff: String = _sim.affinity_text(str(id))
+		var grow_txt: String = "%s　%s" % [_sim.monster_name(str(id)), aff] if aff != "" else _sim.monster_name(str(id))
+		c.add_child(_label(grow_txt, Vector2(22, fy), 9, "#443644"))
+		fy += 20.0
+	c.add_child(_label("弱点伤害 ×1.5，抗性伤害 ×0.5；其他属性与物理伤害不受影响。", Vector2(22, maxf(fy + 4.0, box_y + 184.0)), 8, "#6b5b49"))
+	c.add_child(_make_button("循环本关：%s" % ("开" if _sim.loop else "关"), Vector2(22, box_y + 214.0), Vector2(200, 40), _on_map_loop_pressed, "#ffe08a" if _sim.loop else "#fff8e8", "#312d48", 10))
+	var go_txt: String = "重新挑战" if _map_sel == int(_sim.stage) else "前往 第 %d 关" % _map_sel
+	c.add_child(_make_button(go_txt, Vector2(236, box_y + 214.0), Vector2(224, 40), _on_map_travel_pressed, "#ffb7d0", "#5a1030", 11))
+	c.add_child(_label("出发回满生命与魔力并清空本关击杀数；自动推进通关回复 35% 生命/魔力。", Vector2(22, box_y + 266.0), 8, "#6b5b49"))
+	c.add_child(_label("循环本关：通关后留在本关继续刷，不再推进下一关（首通奖励只领一次）。", Vector2(22, box_y + 284.0), 8, "#6b5b49"))
+	c.add_child(_label("已通关关卡卷轴基础掉率降为 25%，但“主属性卷不足 6 张时 12 杀保底”不受影响。", Vector2(22, box_y + 302.0), 8, "#6b5b49"))
+
+func _on_map_stage_pressed(n: int) -> void:
+	_map_sel = n
+	_panel_message("")
+	_rebuild_panel()
+
+func _on_map_loop_pressed() -> void:
+	_sim.loop = not _sim.loop
+	_panel_message("循环本关：%s" % ("开（通关后留在本关继续刷）" if _sim.loop else "关（通关后自动推进下一关）"))
+	_rebuild_panel()
+
+func _on_map_travel_pressed() -> void:
+	var n: int = _map_sel
+	if not _sim.travel(n):
+		_panel_message("无法前往第 %d 关" % n)
+		return
+	var nm: String = _sim.stage_name()
+	_reset_views()
+	_show_notice("进入第 %d 关「%s」：生命/魔力已回满，本关重新计数" % [n, nm])
+
 # ---------- 工具 ----------
 
 func _load_textures() -> void:
@@ -850,12 +1084,16 @@ func _load_textures() -> void:
 		_idle_frames.append(_tex(FRAME_DIR + "f_%03d.png" % i))
 	for i in range(51, 62):
 		_attack_frames.append(_tex(FRAME_DIR + "f_%03d.png" % i))
-	for i in range(1, 7):
-		_slime_idle.append(_tex(SLIME_DIR + "mob_slime_idle_%02d.png" % i))
-	for i in range(1, 3):
-		_slime_hit.append(_tex(SLIME_DIR + "mob_slime_hit_%02d.png" % i))
-	for i in range(1, 5):
-		_slime_death.append(_tex(SLIME_DIR + "mob_slime_death_%02d.png" % i))
+	for kind in MOB_KINDS:
+		var base: String = MOB_DIR + kind + "/mob_" + kind + "_"
+		var fr: Dictionary = {"idle": [], "hit": [], "death": []}
+		for i in range(1, 7):
+			fr["idle"].append(_tex(base + "idle_%02d.png" % i))
+		for i in range(1, 3):
+			fr["hit"].append(_tex(base + "hit_%02d.png" % i))
+		for i in range(1, 5):
+			fr["death"].append(_tex(base + "death_%02d.png" % i))
+		_mob_frames[kind] = fr
 
 func _tex(path: String):
 	if ResourceLoader.exists(path):
